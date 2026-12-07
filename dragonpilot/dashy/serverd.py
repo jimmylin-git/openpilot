@@ -299,6 +299,27 @@ async def init_api(request):
 
 
 @api_handler
+async def get_opview_experimental_mode_api(request):
+    cache: AppCache = request.app['cache']
+    long_control = cache.get_car_params()['openpilot_longitudinal_control']
+    confirmed = cache.params.get_bool("ExperimentalModeConfirmed")
+    reason = "" if long_control and confirmed else (
+        "Openpilot longitudinal control is unavailable" if not long_control else
+        "Confirm experimental mode on the device first"
+    )
+    return web.json_response({
+        'experimental_mode': cache.params.get_bool("ExperimentalMode"),
+        'available': long_control and confirmed,
+        'long_control': long_control,
+        'reason': reason,
+    })
+
+
+async def reject_opview_control_api(request):
+    return web.json_response({'error': 'Remote vehicle control is not supported'}, status=409)
+
+
+@api_handler
 async def list_files_api(request):
     """List files and folders."""
     path_param = request.query.get('path', '/')
@@ -823,6 +844,9 @@ def setup_aiohttp_app(host: str, port: int, debug: bool):
     app.router.add_get("/api/egpu", egpu.get_status)
     app.router.add_post("/api/egpu", egpu.post_action)
     app.router.add_get("/api/init", init_api)
+    app.router.add_get("/api/experimental_mode", get_opview_experimental_mode_api)
+    app.router.add_post("/api/experimental_mode", reject_opview_control_api)
+    app.router.add_post("/api/auto_hold", reject_opview_control_api)
     app.router.add_get("/api/files", list_files_api)
     app.router.add_get("/api/play", serve_player_api)
     app.router.add_get("/api/manifest.m3u8", serve_manifest_api)

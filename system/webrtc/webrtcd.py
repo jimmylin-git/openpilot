@@ -5,6 +5,7 @@ import asyncio
 import contextlib
 import ipaddress
 import json
+import math
 import time
 import uuid
 import logging
@@ -20,22 +21,101 @@ import capnp
 from aiohttp import web
 if TYPE_CHECKING:
   from aiortc.rtcdatachannel import RTCDataChannel
+  from openpilot.common.params import Params
 
 from openpilot.system.webrtc.schema import generate_field
 from cereal import messaging, log
+
+
+OPVIEW_FIELDS = {
+  "carState": ("vEgo", "aEgo", "steeringAngleDeg", "leftBlinker", "rightBlinker", "leftBlindspot", "rightBlindspot",
+               "gearShifter", "standstill", "gasPressed", "vEgoCluster", "vCruiseCluster", "cruiseState"),
+  "selfdriveState": ("enabled", "engageable", "experimentalMode", "alertText1", "alertText2", "alertSize", "alertStatus",
+                     "state", "personality"),
+  "controlsState": ("vCruiseDEPRECATED",),
+  "liveCalibration": ("calStatus", "rpyCalib", "wideFromDeviceEuler", "height"),
+  "radarState": ("leadOne", "leadTwo"),
+  "longitudinalPlan": ("allowThrottle",),
+  "deviceState": ("deviceType", "started", "memoryUsagePercent", "cpuUsagePercent", "maxTempC"),
+  "roadCameraState": ("sensor",),
+}
+OPVIEW_LEAD_FIELDS = ("status", "present", "dRel", "yRel", "vRel", "vLead", "aLeadK", "modelProb", "radar")
+
+
+def compact_opview_model(model: Any) -> dict:
+  def rounded(values: Any) -> list:
+    return [round(value, 3) for value in values]
+
+  def coordinates(value: Any) -> dict:
+    return {axis: rounded(getattr(value, axis)) for axis in ("x", "y", "z")}
+
+  return {
+    "frameId": model.frameId,
+    "position": coordinates(model.position),
+    "laneLines": [coordinates(line) for line in model.laneLines],
+    "laneLineProbs": rounded(model.laneLineProbs),
+    "roadEdges": [coordinates(edge) for edge in model.roadEdges],
+    "roadEdgeStds": rounded(model.roadEdgeStds),
+    "acceleration": {"x": rounded(model.acceleration.x)},
+    "orientationRate": {"z": rounded(model.orientationRate.z)},
+    "leadsV3": [{"prob": round(lead.prob, 3), "x": rounded(lead.x), "y": rounded(lead.y)} for lead in model.leadsV3],
+  }
+
+
+def compact_opview_fields(service: str, data: dict) -> dict:
+  result = {key: data[key] for key in OPVIEW_FIELDS[service] if key in data}
+  if service == "carState" and isinstance(result.get("cruiseState"), dict):
+    result["cruiseState"] = {key: result["cruiseState"][key] for key in ("enabled",) if key in result["cruiseState"]}
+  elif service == "radarState":
+    for key in ("leadOne", "leadTwo"):
+      if isinstance(result.get(key), dict):
+        lead = result[key]
+        result[key] = {field: lead[field] for field in OPVIEW_LEAD_FIELDS if field in lead}
+  return result
+
+
+def opview_egpu_status(params: 'Params') -> dict:
+  from dragonpilot.egpu.bundles import active_ready, get_active_bundle
+  from dragonpilot.egpu.constants import P_LOADING, P_PRESENT, P_RUNNING
+
+  return {
+    "present": params.get_bool(P_PRESENT),
+    "active": params.get_bool(P_RUNNING),
+    "loading": params.get_bool(P_LOADING),
+    "compiled": active_ready(get_active_bundle(params)),
+  }
+
+
+def opview_auto_hold_available(params: 'Params') -> bool | None:
+  from cereal import car
+  from opendbc.car.toyota.values import ToyotaFlags
+
+  raw = params.get("CarParams")
+  if raw is None:
+    logging.getLogger("webrtcd").warning("CarParams unavailable; Opview Auto Hold status is unavailable")
+    return None
+  with car.CarParams.from_bytes(raw) as cp:
+    return cp.brand == "toyota" and not cp.passive and bool(cp.flags & ToyotaFlags.AUTO_BRAKE_HOLD.value)
 
 
 class CerealOutgoingMessageProxy:
   MAX_BUFFERED_BYTES = 256 * 1024
   MIN_SEND_INTERVAL = 0.03
 
-  def __init__(self, sm: messaging.SubMaster, opview: bool = False):
+  def __init__(self, sm: messaging.SubMaster, opview: bool = False,
+               hidden_services: frozenset[str] = frozenset(), egpu_params: 'Params | None' = None,
+               auto_hold_available: bool | None = None, auto_hold_params: 'Params | None' = None):
     self.sm = sm
     self.channels: list[RTCDataChannel] = []
     self.opview = opview
     self.last_sent: dict[str, float] = {}
     self.congested = False
     self.logger = logging.getLogger("webrtcd")
+    self.hidden_services = hidden_services
+    self.egpu_params = egpu_params
+    self.auto_hold_available = auto_hold_available
+    self.auto_hold_params = auto_hold_params
+    self.auto_hold_retry_at = time.monotonic() + 5.0
 
   def add_channel(self, channel: 'RTCDataChannel'):
     self.channels.append(channel)
@@ -63,18 +143,175 @@ class CerealOutgoingMessageProxy:
     if not channels:
       return
     now = time.monotonic()
+    if self.auto_hold_params is not None and self.auto_hold_available is None and now >= self.auto_hold_retry_at:
+      self.auto_hold_available = opview_auto_hold_available(self.auto_hold_params)
+      self.auto_hold_retry_at = now + 5.0
     for service, updated in self.sm.updated.items():
-      if not updated:
+      if not updated or service in self.hidden_services:
         continue
       if self.opview and now - self.last_sent.get(service, float("-inf")) < self.MIN_SEND_INTERVAL:
         continue
-      msg_dict = self.to_json(self.sm[service])
+      if self.opview and service == "modelV2":
+        msg_dict = compact_opview_model(self.sm[service])
+      else:
+        msg_dict = self.to_json(self.sm[service])
+        if self.opview and service in OPVIEW_FIELDS:
+          if not isinstance(msg_dict, dict):
+            raise TypeError(f"Expected a struct for {service}")
+          msg_dict = compact_opview_fields(service, msg_dict)
+          if (service == "carState" and self.auto_hold_available is not None
+              and "carStateExt" in self.sm.services and self.sm.seen["carStateExt"]
+              and self.sm.valid["carStateExt"] and now - self.sm.recv_time["carStateExt"] <= 0.5):
+            msg_dict["opviewAutoHold"] = {
+              "available": self.auto_hold_available,
+              "paused": False,
+              "holding": self.auto_hold_available and self.sm["carStateExt"].autoBrakeHoldActive,
+            }
+          if service == "deviceState" and self.egpu_params is not None:
+            msg_dict["opviewEgpu"] = opview_egpu_status(self.egpu_params)
+          if service == "radarState" and "liveTracks" in self.sm.services and self.sm.seen["liveTracks"]:
+            tracks = []
+            if self.sm.valid["liveTracks"] and now - self.sm.recv_time["liveTracks"] <= 0.5:
+              for point in self.sm["liveTracks"].points:
+                if point.measured and 0 < point.dRel <= 45 and all(math.isfinite(v) for v in (point.dRel, point.yRel, point.vRel)):
+                  tracks.append([point.trackId, point.dRel, point.yRel, point.vRel])
+            msg_dict["opviewTracks"] = tracks
       mono_time, valid = self.sm.logMonoTime[service], self.sm.valid[service]
       outgoing_msg = {"type": service, "logMonoTime": mono_time, "valid": valid, "data": msg_dict}
       encoded_msg = json.dumps(outgoing_msg).encode()
       for channel in channels:
         channel.send(encoded_msg)
       self.last_sent[service] = now
+
+
+class OpviewDebugLink:
+  MAX_BUFFERED_BYTES = 256 * 1024
+  MAX_FRAME_BYTES = 1000
+
+  def __init__(self):
+    self.channel: RTCDataChannel | None = None
+    self.task: asyncio.Task | None = None
+    self.logger = logging.getLogger("webrtcd")
+
+  def attach(self, channel: 'RTCDataChannel') -> None:
+    if channel.label != "opviewDebug":
+      return
+    if self.task is not None and not self.task.done():
+      self.task.cancel()
+    self.channel = channel
+
+    @channel.on("message")
+    async def on_message(message):
+      try:
+        payload = json.loads(message)
+        if not isinstance(payload, dict) or payload.get("type") != "opviewDebugPing" or type(payload.get("t0")) is not int:
+          raise ValueError("Invalid Opview debug message")
+        if channel is self.channel and channel.readyState == "open":
+          channel.send(json.dumps({"type": "opviewDebugPong", "t0": payload["t0"], "tc": time.monotonic_ns()}))
+      except (ValueError, TypeError, KeyError):
+        self.logger.warning("Invalid Opview debug message", exc_info=True)
+
+    @channel.on("close")
+    def on_close():
+      if channel is self.channel:
+        self.channel = None
+        if self.task is not None:
+          self.task.cancel()
+
+    self.task = asyncio.create_task(self.run(channel))
+
+  async def run(self, channel: 'RTCDataChannel') -> None:
+    try:
+      sm = messaging.SubMaster(["liveTracks", "deviceState", "carState", "carControl", "carOutput", "onroadEvents", "managerState"])
+      last_frame = last_device = last_accel = 0.0
+      sequence = 0
+      processes: dict[str, tuple[bool, bool, int]] = {}
+      congested = False
+      while channel is self.channel and channel.readyState == "open":
+        sm.update(0)
+        now = time.monotonic()
+        is_congested = channel.bufferedAmount > self.MAX_BUFFERED_BYTES
+        if is_congested != congested:
+          congested = is_congested
+          self.logger.warning("Opview debug channel %s", "congested; dropping updates" if congested else "recovered")
+        if not congested:
+          if now - last_frame >= 0.1:
+            sequence += 1
+            channel.send(json.dumps(self.radar_frame(sm, now, sequence), separators=(",", ":"), allow_nan=False))
+            last_frame = now
+          if sm.seen["deviceState"] and sm.valid["deviceState"] and now - sm.recv_time["deviceState"] <= 2.0 and now - last_device >= 1.0:
+            device = sm["deviceState"]
+            cpu = [v for v in device.cpuTempC if math.isfinite(v)]
+            data = {"type": "opviewDebugDev", "t": time.monotonic_ns(), "cpu": max(cpu) if cpu else None,
+                    "max": device.maxTempC if math.isfinite(device.maxTempC) else None,
+                    "mem": device.memoryUsagePercent, "fan": device.fanSpeedPercentDesired,
+                    "free": device.freeSpacePercent if math.isfinite(device.freeSpacePercent) else None}
+            channel.send(json.dumps(data, separators=(",", ":"), allow_nan=False))
+            last_device = now
+          if sm.seen["carState"] and sm.valid["carState"] and now - sm.recv_time["carState"] <= 0.5 and now - last_accel >= 0.05:
+            data = {"type": "opviewDebugAccel", "t": time.monotonic_ns(),
+                    "e": self.accel(sm, "carState", sm["carState"].aEgo, now),
+                    "c": self.accel(sm, "carControl", sm["carControl"].actuators.accel, now),
+                    "o": self.accel(sm, "carOutput", sm["carOutput"].actuatorsOutput.accel, now)}
+            channel.send(json.dumps(data, separators=(",", ":"), allow_nan=False))
+            last_accel = now
+          if sm.updated["onroadEvents"] and sm.valid["onroadEvents"]:
+            flags = (("enable", "e"), ("noEntry", "n"), ("warning", "w"), ("userDisable", "u"), ("softDisable", "s"),
+                     ("immediateDisable", "i"), ("preEnable", "p"), ("permanent", "P"),
+                     ("overrideLateral", "L"), ("overrideLongitudinal", "G"))
+            events = [[str(event.name), "".join(label for field, label in flags if getattr(event, field))]
+                      for event in sm["onroadEvents"]]
+            channel.send(json.dumps({"type": "opviewDebugEvents", "t": time.monotonic_ns(), "ev": events, "sp": None},
+                                    separators=(",", ":")))
+          if sm.updated["managerState"] and sm.valid["managerState"]:
+            for process in sm["managerState"].processes:
+              state = (process.running, process.shouldBeRunning, process.exitCode)
+              previous = processes.get(process.name)
+              processes[process.name] = state
+              if (previous is not None and previous != state) or (previous is None and state[1] and not state[0]):
+                data = {"type": "opviewDebugProc", "t": time.monotonic_ns(), "name": process.name,
+                        "running": state[0], "should": state[1], "exit": state[2]}
+                channel.send(json.dumps(data, separators=(",", ":")))
+        await asyncio.sleep(0.01)
+    except asyncio.CancelledError:
+      raise
+    except Exception:
+      self.logger.exception("Opview debug channel failure")
+
+  @staticmethod
+  def accel(sm: messaging.SubMaster, service: str, value: float, now: float) -> float | None:
+    return round(value, 3) if sm.seen[service] and sm.valid[service] and now - sm.recv_time[service] <= 0.5 and math.isfinite(value) else None
+
+  @classmethod
+  def radar_frame(cls, sm: messaging.SubMaster, now: float, sequence: int) -> dict:
+    seen = sm.seen["liveTracks"]
+    age = max(0, round((now - sm.recv_time["liveTracks"]) * 1000)) if seen else -1
+    points = sm["liveTracks"].points if seen and sm.valid["liveTracks"] and age <= 500 else []
+    tracks = []
+    for point in points:
+      if 0 < point.dRel <= 120 and all(math.isfinite(v) for v in (point.dRel, point.yRel, point.vRel)):
+        tracks.append([point.trackId, round(point.dRel, 3), round(point.yRel, 3), round(point.vRel, 3),
+                       round(point.aRel, 3) if math.isfinite(point.aRel) else None,
+                       round(point.yvRel, 3) if math.isfinite(point.yvRel) else None, int(point.measured)])
+    tracks.sort(key=lambda point: point[1])
+    frame = {"type": "opviewDebug", "t": time.monotonic_ns(), "seq": sequence, "src": "liveTracks" if seen else "",
+             "n": len(points), "age": age, "cut": len(tracks), "pts": []}
+    for point in tracks:
+      frame["pts"].append(point)
+      frame["cut"] -= 1
+      if len(json.dumps(frame, separators=(",", ":"), allow_nan=False).encode()) > cls.MAX_FRAME_BYTES:
+        frame["pts"].pop()
+        frame["cut"] += 1
+        break
+    return frame
+
+  async def stop(self) -> None:
+    self.channel = None
+    if self.task is not None:
+      self.task.cancel()
+      with contextlib.suppress(asyncio.CancelledError):
+        await self.task
+      self.task = None
 
 
 class CerealIncomingMessageProxy:
@@ -163,6 +400,9 @@ class StreamSession:
         self.video_track = track
 
     self.stream = builder.stream()
+    self.debug_link = OpviewDebugLink() if opview else None
+    if self.debug_link is not None:
+      self.stream.peer_connection.on("datachannel", self.debug_link.attach)
     self.identifier = str(uuid.uuid4())
 
     self.incoming_bridge: CerealIncomingMessageProxy | None = None
@@ -173,7 +413,27 @@ class StreamSession:
     if len(incoming_services) > 0:
       self.incoming_bridge = CerealIncomingMessageProxy(self.shared_pub_master)
     if len(outgoing_services) > 0:
-      self.outgoing_bridge = CerealOutgoingMessageProxy(messaging.SubMaster(outgoing_services), opview=opview)
+      subscriptions = list(outgoing_services)
+      hidden = set()
+      for requested, dependency in (("radarState", "liveTracks"), ("carState", "carStateExt")):
+        if opview and requested in subscriptions and dependency not in subscriptions:
+          subscriptions.append(dependency)
+          hidden.add(dependency)
+      hidden_services = frozenset(hidden)
+      egpu_params = None
+      auto_hold_available = None
+      auto_hold_params = None
+      if opview and ("deviceState" in subscriptions or "carState" in subscriptions):
+        from openpilot.common.params import Params
+        params = Params()
+        if "deviceState" in subscriptions:
+          egpu_params = params
+        if "carState" in subscriptions:
+          auto_hold_params = params
+          auto_hold_available = opview_auto_hold_available(params)
+      self.outgoing_bridge = CerealOutgoingMessageProxy(messaging.SubMaster(subscriptions), opview=opview,
+                                                       hidden_services=hidden_services, egpu_params=egpu_params,
+                                                       auto_hold_available=auto_hold_available, auto_hold_params=auto_hold_params)
       self.outgoing_bridge_runner = CerealProxyRunner(self.outgoing_bridge)
 
     self.run_task: asyncio.Task | None = None
@@ -252,6 +512,8 @@ class StreamSession:
       if self._cleanup_done:
         return
       self._cleanup_started = True
+      if self.debug_link is not None:
+        await self.debug_link.stop()
       if self.outgoing_bridge_runner is not None:
         await self.outgoing_bridge_runner.stop()
       await self.stream.stop()
