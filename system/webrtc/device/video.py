@@ -23,6 +23,9 @@ class LiveStreamVideoStreamTrack(TiciVideoStreamTrack):
     self._pts = 0
     self._t0_ns = time.monotonic_ns()
 
+  def switch_camera(self, camera_type: str) -> None:
+    self._sock = messaging.sub_sock(self.camera_to_sock_mapping[camera_type], conflate=True)
+
   async def recv(self):
     while True:
       msg = messaging.recv_one_or_none(self._sock)
