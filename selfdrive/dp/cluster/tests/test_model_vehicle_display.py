@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cluster_scene as scene
 import cluster_live
 from cluster_live import OpenpilotLiveSource
-from cluster_models import DetectedVehicle, RadarPoint, SimulatorInput
+from cluster_models import DetectedVehicle, ModelPathPoint, RadarPoint, SimulatorInput
 from cluster_simulator import ClusterSimulator
 
 
@@ -32,6 +32,31 @@ def screen_vehicles(frame, compact=False):
                          rl.Vector3(0, 0, 1), fovy, rl.CameraProjection.CAMERA_PERSPECTIVE)
     return renderer.vehicles_without_screen_overlap(frame.vehicles, camera, 1920, 462 if compact else 720,
                                                     compact, False, frame.scene_shift_x_m)
+
+
+def test_model_path_fades_and_ends_at_virtual_stop():
+    state = replace(make_state(), model_path_fresh=True, virtual_stop_distance_m=23.0,
+                    model_path=(ModelPathPoint(0.0, 0.0), ModelPathPoint(20.0, 1.0), ModelPathPoint(40.0, 2.0)))
+    strips = scene.build_cluster_scene(state).planned_path
+    assert len(strips) == scene.MODEL_PATH_FADE_BANDS
+    assert all(a.color[3] > b.color[3] for a, b in zip(strips, strips[1:]))
+    assert all(strip.color[:3] == strips[0].color[:3] for strip in strips)
+    last = strips[-1]
+    assert (last.left[-1].y + last.right[-1].y) / 2 == pytest.approx(scene.render_scene_forward_m(23.0))
+    assert (last.left[-1].x + last.right[-1].x) / 2 == pytest.approx(1.15)
+    closer = scene.build_cluster_scene(replace(state, virtual_stop_distance_m=10.0)).planned_path
+    assert (closer[-1].left[-1].y + closer[-1].right[-1].y) / 2 == pytest.approx(scene.render_scene_forward_m(10.0))
+
+
+def test_model_path_does_not_extend_beyond_horizon_or_without_fresh_data():
+    points = (ModelPathPoint(0.0, 0.0), ModelPathPoint(40.0, 0.0))
+    state = replace(make_state(), model_path_fresh=True, model_path=points, virtual_stop_distance_m=50.0)
+    path = scene.build_cluster_scene(state).planned_path
+    assert (path[-1].left[-1].y + path[-1].right[-1].y) / 2 == pytest.approx(scene.render_scene_forward_m(40.0))
+    assert not scene.build_cluster_scene(replace(state, model_path_fresh=False)).planned_path
+    assert not scene.build_cluster_scene(replace(state, model_path=points[:1])).planned_path
+    assert not scene.build_cluster_scene(replace(state, virtual_stop_distance_m=0.0)).planned_path
+    assert scene.build_cluster_scene(replace(state, virtual_stop_distance_m=None)).planned_path == path
 
 
 @pytest.mark.parametrize("radar_display_mode", [0, 1])

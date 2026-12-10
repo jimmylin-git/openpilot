@@ -52,6 +52,7 @@ LIVE_SERVICES_BASE = (
     "radarState",
     "radarTracks",
     "longitudinalPlan",
+    "longitudinalPlanDP",
     "longitudinalPlanSP",
     #"lateralPlan",
     "controlsState",
@@ -95,6 +96,8 @@ def torque_params_valid(torque_params: Any) -> Any | None:
     return value if value is not None else safe_get(torque_params, "valid")
 LIVE_CAN_SERVICES = ("can", "sendcan")
 LIVE_DATA_STALE_SECONDS = 2.0
+VIRTUAL_STOP_STALE_SECONDS = 0.5
+TRAFFIC_STOP_TARGET_INDEX = 2
 LIVE_SCENE_SMOOTHING_TAU_SECONDS = 0.16
 LIVE_VEHICLE_HOLD_SECONDS = 0.30
 LIVE_VEHICLE_FADE_SECONDS = 0.30
@@ -1181,7 +1184,9 @@ class OpenpilotLiveSource:
             self.parser._update_can_detections(data, event_t, service)
 
     def _with_debug_state(self, state: ClusterUiState) -> ClusterUiState:
-        state = replace(state, auto_brake_hold_active=self._auto_brake_hold_active())
+        state = replace(state, auto_brake_hold_active=self._auto_brake_hold_active(),
+                        virtual_stop_distance_m=self._virtual_stop_distance_m(),
+                        model_path_fresh=self._model_path_is_fresh())
         force_debug_ui = self._hud_debug_mode in (2, 3)
         if force_debug_ui:
             state = replace(state, debug_ui_visible=True)
@@ -1209,6 +1214,28 @@ class OpenpilotLiveSource:
             if not self._service_alive(service) or not self._service_valid(service):
                 return False
         return bool(safe_get(self._service_data("carStateExt"), "autoBrakeHoldActive", False))
+
+    def _model_path_is_fresh(self) -> bool:
+        service = "modelV2"
+        return (self.vehicle_started() is True and self._service_alive("carState") and self._service_valid("carState")
+                and self._service_alive(service) and self._service_valid(service) and self.parser.model_path_valid
+                and 0.0 <= time.monotonic() - self._service_time(service) <= VIRTUAL_STOP_STALE_SECONDS)
+
+    def _virtual_stop_distance_m(self) -> float | None:
+        service = "longitudinalPlanDP"
+        if (self.vehicle_started() is not True or not self._service_alive("carState") or not self._service_valid("carState")
+                or not self._service_alive(service) or not self._service_valid(service)
+                or not 0.0 <= time.monotonic() - self._service_time(service) <= VIRTUAL_STOP_STALE_SECONDS):
+            return None
+        plan = self._service_data(service)
+        targets = safe_get(plan, "targets", ())
+        if targets is None or len(targets) <= TRAFFIC_STOP_TARGET_INDEX:
+            return None
+        target = targets[TRAFFIC_STOP_TARGET_INDEX]
+        if not bool(safe_get(target, "virtualStopDistanceValid", False)):
+            return None
+        distance = safe_optional_float(target, "virtualStopDistance")
+        return distance if distance is not None and 0.0 <= distance <= 300.0 else None
 
     def _live_debug_info(self) -> LiveDebugInfo | None:
         self._refresh_debug_params()

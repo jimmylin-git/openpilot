@@ -936,6 +936,13 @@ class ClusterUiRenderer:
         self._draw_auto_hold(state)
         self._profile_add("render.hud", profile_stage)
 
+    def _draw_virtual_stop(self, state: ClusterUiState) -> None:
+        distance = state.virtual_stop_distance_m
+        if not state.auto_brake_hold_active and distance is not None and math.isfinite(distance) and distance >= 0.0:
+            with self._panel_region("status"):
+                y = 180.0 + 30.0 / 0.7 if self._compact_panel else 230.0 + 30.0 / 0.85
+                self._draw_text(f"EST STOP {distance:.0f} m", DESIGN_WIDTH * 0.5, y, 24.0, AMBER, anchor="center")
+
     def _draw_auto_hold(self, state: ClusterUiState) -> None:
         if not state.auto_brake_hold_active:
             return
@@ -2506,6 +2513,7 @@ class ClusterUiRenderer:
             profile_stage = self._profile_start()
             self._draw_drive_status(state)
             self._profile_add("hud.drive_status", profile_stage)
+            self._draw_virtual_stop(state)
             profile_stage = self._profile_start()
             self._draw_system_top_metrics()
             self._profile_add("hud.system_top_metrics", profile_stage)
@@ -3439,7 +3447,7 @@ class ClusterUiRenderer:
         if self._acc_status(state) == "off":
             distance_text = "--"
         else:
-            distance_text = f"{distance_m:.0f}" if distance_m is not None else "na."
+            distance_text = f"{distance_m:.0f} m" if distance_m is not None else "na."
         self._draw_text(
             distance_text,
             icon_center_x,

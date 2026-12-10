@@ -47,6 +47,8 @@ def test_hold_state_applies_without_debug_and_clears_immediately():
     source._live_debug_enabled = False
     source._debug_plot_enabled = False
     source._auto_brake_hold_active = lambda: True
+    source._virtual_stop_distance_m = lambda: None
+    source._model_path_is_fresh = lambda: False
     state = source._with_debug_state(standby_state())
     assert state.auto_brake_hold_active
     source._auto_brake_hold_active = lambda: False

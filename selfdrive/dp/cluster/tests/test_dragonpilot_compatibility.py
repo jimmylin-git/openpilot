@@ -95,6 +95,17 @@ class DragonpilotCompatibilityTests(unittest.TestCase):
         self.assertTrue(event.modelExt.bigModel)
         self.assertEqual(str(event.modelExt.acceleratorState), "running")
 
+    def test_virtual_stop_schema_round_trip_and_default(self):
+        event = self.schema.Event.new_message()
+        targets = event.init("longitudinalPlanDP").init("targets", 3)
+        self.assertFalse(targets[2].virtualStopDistanceValid)
+        targets[2].virtualStopDistanceValid = True
+        targets[2].virtualStopDistance = 17.5
+        with self.schema.Event.from_bytes(event.to_bytes()) as decoded:
+            target = decoded.longitudinalPlanDP.targets[2]
+            self.assertTrue(target.virtualStopDistanceValid)
+            self.assertEqual(target.virtualStopDistance, 17.5)
+
     def test_usb_pacing_uses_destination_runtime_params(self):
         tree = ast.parse((CLUSTER_DIR / "cluster_usb_display.py").read_text())
         function = next(node for node in tree.body

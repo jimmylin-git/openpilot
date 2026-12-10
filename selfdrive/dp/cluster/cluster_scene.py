@@ -5,6 +5,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
+from functools import lru_cache
 
 from cluster_config import (
     AMBER,
@@ -205,6 +206,7 @@ FOLLOW_DISTANCE_MARKER_BODY_FORWARD_M = 0.14
 FOLLOW_DISTANCE_MARKER_BACKING_EXTRA_WIDTH_M = 0.22
 FOLLOW_DISTANCE_MARKER_BACKING_COLOR: Color = (42, 0, 38, 230)
 FOLLOW_DISTANCE_MARKER_BODY_COLOR: Color = (255, 0, 220, 248)
+MODEL_PATH_FADE_BANDS = 16
 EGO_VEHICLE_CENTER_FORWARD_M = EGO_FORWARD_M - VEHICLE_LENGTH_M * 0.5
 LANE_HIGHLIGHT_COLOR = (64, 148, 255)
 LANE_HIGHLIGHT_ALPHA = 220
@@ -1750,6 +1752,51 @@ def follow_distance_marker_strips(
             FOLLOW_DISTANCE_MARKER_BODY_COLOR,
         ),
     )
+
+
+def live_model_path_strips(state: ClusterUiState, lane_width_m: float, theme: ClusterTheme) -> tuple[MeshStrip, ...]:
+    if not state.model_path_fresh or len(state.model_path) < 2:
+        return ()
+    ego_offset = clamp(state.ego_lane_offset, -1.25, 1.25)
+    ego_x_m = road_world_x(ego_offset, EGO_FORWARD_M, NO_STEERING_CURVE, lane_width_m)
+    end_m = PATH_END_M
+    distance_m = state.virtual_stop_distance_m
+    if distance_m is not None and math.isfinite(distance_m) and distance_m >= 0.0:
+        end_m = min(end_m, render_scene_forward_m(distance_m))
+    points: list[Vec3] = []
+    for point in state.model_path:
+        next_point = Vec3(ego_x_m + point.lateral_m, render_scene_forward_m(point.forward_m), PATH_HEIGHT_M)
+        if next_point.y > end_m:
+            if points and points[-1].y < end_m:
+                previous = points[-1]
+                amount = (end_m - previous.y) / (next_point.y - previous.y)
+                points.append(Vec3(previous.x + (next_point.x - previous.x) * amount, end_m, PATH_HEIGHT_M))
+            break
+        points.append(next_point)
+    if len(points) < 2:
+        return ()
+    return faded_model_path_strips(tuple(points), theme.path_body)
+
+
+@lru_cache(maxsize=32)
+def faded_model_path_strips(points: tuple[Vec3, ...], color: Color) -> tuple[MeshStrip, ...]:
+    start_m, end_m = points[0].y, points[-1].y
+    boundaries = sample_range(start_m, end_m, MODEL_PATH_FADE_BANDS)
+    positions = sorted({point.y for point in points}.union(boundaries))
+    samples: list[Vec3] = []
+    for forward_m in positions:
+        x_m = centerline_x_at_forward(points, forward_m)
+        assert x_m is not None
+        samples.append(Vec3(x_m, forward_m, PATH_BODY_LAYER_M))
+    centerline = tuple(samples)
+    base = strip_from_centerline(centerline, 1.70, color)
+    indices = {forward_m: index for index, forward_m in enumerate(positions)}
+    strips: list[MeshStrip] = []
+    for band in range(MODEL_PATH_FADE_BANDS):
+        first, last = indices[boundaries[band]], indices[boundaries[band + 1]]
+        alpha = round(140 * (1.0 - (band + 0.5) / MODEL_PATH_FADE_BANDS))
+        strips.append(MeshStrip(base.left[first:last + 1], base.right[first:last + 1], (*color[:3], alpha)))
+    return tuple(strips)
 
 
 def centerline_x_at_forward(points: tuple[Vec3, ...], forward_m: float) -> float | None:
@@ -3711,9 +3758,7 @@ def build_cluster_scene(
     profile_scene_add(profile_add, "scene.build.road_edges.merge", profile_merge)
     profile_scene_add(profile_add, "scene.build.road_edges", profile_stage)
 
-    # The blue planned/follow path line is intentionally not rendered; only
-    # lane lines are drawn for lateral guidance now.
-    planned_path: tuple[MeshStrip, ...] = ()
+    planned_path = live_model_path_strips(state, lane_width_m, theme)
 
     profile_stage = profile_scene_start(profile_add)
     # Classified radar vehicles are rendered above; raw point cubes stay hidden.

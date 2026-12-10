@@ -952,6 +952,7 @@ class RouteLogParser:
         self.model_lane_lines: tuple[tuple[ModelPathPoint, ...], ...] = ()
         self.model_road_edges: tuple[tuple[ModelPathPoint, ...], ...] = ()
         self.model_path: tuple[ModelPathPoint, ...] = ()
+        self.model_path_valid = False
         self.model_path_source = "none"
         self.model_detections: tuple[DetectedVehicle, ...] = ()
         self.model_detection_t = -999.0
@@ -1335,6 +1336,7 @@ class RouteLogParser:
             self.right_road_edge_confidence = road_edge_confidence_from_std(finite_float(road_edge_stds[1]))
 
         model_path = model_path_points_from_model_v2(model)
+        self.model_path_valid = len(model_path) >= 2
         if model_path:
             self.model_path = model_path
             self.model_path_source = "modelV2.position"

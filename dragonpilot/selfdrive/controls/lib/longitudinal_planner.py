@@ -104,5 +104,7 @@ class LongitudinalPlannerDP:
 
     # 列舉名稱 trafficStop 與屬性名稱 traffic_stop 不同，上面的 getattr 對不到，明確寫入（UI 讀取用）
     self.traffic_stop.write_to_msg(targets_list[LongitudinalPlanSource.trafficStop])
+    if not sm.all_checks(service_list=['carState', 'controlsState', 'modelV2', 'radarState']):
+      targets_list[LongitudinalPlanSource.trafficStop].virtualStopDistanceValid = False
 
     pm.send('longitudinalPlanDP', plan_dp_send)

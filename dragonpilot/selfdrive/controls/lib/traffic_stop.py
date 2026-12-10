@@ -245,6 +245,11 @@ class TrafficStopController:
     target.aTarget = float(self.output_a_target)
     target.outputVtarget = float(self.output_v_target)
     target.outputAtarget = float(self.output_a_target)
+    distance = self.near_stop_dist_m
+    valid = self.is_enabled and self.state != CRUISE and distance is not None and np.isfinite(distance) and distance >= 0.0
+    target.virtualStopDistanceValid = bool(valid)
+    if valid:
+      target.virtualStopDistance = float(distance)
 
   def _reset(self):
     self.state = CRUISE

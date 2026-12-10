@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+from contextlib import nullcontext
 import math
 from pathlib import Path
 import sys
@@ -14,13 +15,16 @@ CLUSTER_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CLUSTER_DIR))
 
 from cluster_config import AMBER, DESIGN_HEIGHT, DESIGN_WIDTH, WHITE
+from cluster_live import OpenpilotLiveSource
+from cluster_route_replay import RouteLogParser
 from cluster_system_monitor import CHESTNUT_ACTIVE, CHESTNUT_FAILED, CHESTNUT_LOADING, SystemStatsSampler
 
 
 def renderer_methods():
     # Exercise the production HUD methods without requiring a GPU/raylib context.
     tree = ast.parse((CLUSTER_DIR / "cluster_renderer.py").read_text(encoding="utf-8"))
-    names = {"_draw_model_label", "_draw_acc_status_icon", "_draw_lfa_status_icon"}
+    names = {"_draw_model_label", "_draw_acc_status_icon", "_draw_lfa_status_icon", "_draw_virtual_stop",
+             "_draw_follow_gap_lane_icon"}
     methods = [node for cls in tree.body if isinstance(cls, ast.ClassDef) for node in cls.body if isinstance(node, ast.FunctionDef) and node.name in names]
     assignments = {node.targets[0].id: node for node in tree.body if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)}
     namespace = {
@@ -31,6 +35,7 @@ def renderer_methods():
         "DESIGN_HEIGHT": DESIGN_HEIGHT,
         "AMBER": AMBER,
         "WHITE": WHITE,
+        "clamp": lambda value, low, high: max(low, min(value, high)),
     }
 
     def load_constant(name):
@@ -101,6 +106,106 @@ class ModelNameTests(unittest.TestCase):
             stats = self.sampler._sample_linux()
         self.assertEqual(stats.chestnut_state, CHESTNUT_ACTIVE)
         self.assertEqual(stats.model_name, "TT")
+
+
+class VehicleDistanceLabelTests(unittest.TestCase):
+    def test_front_vehicle_distance_has_units_and_unavailable_states_remain(self):
+        hud = renderer_methods()["Hud"]()
+        hud._current_theme = Mock(return_value=SimpleNamespace(muted=(100, 100, 100)))
+        hud._acc_status = Mock(return_value="active")
+        hud._top_row_tint = Mock(return_value=(255, 255, 255))
+        hud._follow_gap_lane_texture = None
+        hud._rounded_rect = Mock()
+        hud._draw_text = Mock()
+        state = SimpleNamespace(cruise_gap=2)
+        hud._front_vehicle_distance_m = 12.4
+        hud._draw_follow_gap_lane_icon(state, 1.0)
+        self.assertEqual(hud._draw_text.call_args.args[0], "12 m")
+        hud._front_vehicle_distance_m = None
+        hud._draw_follow_gap_lane_icon(state, 1.0)
+        self.assertEqual(hud._draw_text.call_args.args[0], "na.")
+        hud._acc_status.return_value = "off"
+        hud._draw_follow_gap_lane_icon(state, 1.0)
+        self.assertEqual(hud._draw_text.call_args.args[0], "--")
+
+
+class VirtualStopDistanceTests(unittest.TestCase):
+    def test_invalid_new_model_does_not_reuse_old_path_for_display(self):
+        parser = RouteLogParser()
+        parser._update_model_v2(SimpleNamespace(position=SimpleNamespace(x=[0.0, 20.0], y=[0.0, 1.0])), 1.0)
+        self.assertTrue(parser.model_path_valid)
+        parser._update_model_v2(SimpleNamespace(position=SimpleNamespace(x=[], y=[])), 1.1)
+        self.assertFalse(parser.model_path_valid)
+
+    def test_model_path_requires_fresh_valid_onroad_input(self):
+        source = Mock(spec=OpenpilotLiveSource)
+        source.vehicle_started.return_value = True
+        source._service_alive.return_value = True
+        source._service_valid.return_value = True
+        source._service_time.return_value = 99.8
+        source.parser = SimpleNamespace(model_path_valid=True)
+        read = lambda: OpenpilotLiveSource._model_path_is_fresh(source)
+        with patch("cluster_live.time.monotonic", return_value=100.0):
+            self.assertTrue(read())
+            source.parser.model_path_valid = False
+            self.assertFalse(read())
+            source.parser.model_path_valid = True
+            source._service_time.return_value = 99.0
+            self.assertFalse(read())
+            source._service_time.return_value = 99.8
+            source._service_valid.return_value = False
+            self.assertFalse(read())
+            source._service_valid.return_value = True
+            source.vehicle_started.return_value = False
+            self.assertFalse(read())
+
+    def test_only_fresh_valid_onroad_distance_is_used(self):
+        source = Mock(spec=OpenpilotLiveSource)
+        source.vehicle_started.return_value = True
+        source._service_alive.return_value = True
+        source._service_valid.return_value = True
+        source._service_time.return_value = 99.8
+        target = SimpleNamespace(virtualStopDistanceValid=True, virtualStopDistance=17.5)
+        source._service_data.return_value = SimpleNamespace(targets=[None, None, target])
+        read = lambda: OpenpilotLiveSource._virtual_stop_distance_m(source)
+        with patch("cluster_live.time.monotonic", return_value=100.0):
+            self.assertEqual(read(), 17.5)
+            for name in ("vehicle_started", "_service_alive", "_service_valid"):
+                mock = getattr(source, name)
+                mock.return_value = False
+                self.assertIsNone(read())
+                mock.return_value = True
+            source._service_time.return_value = 99.0
+            self.assertIsNone(read())
+            source._service_time.return_value = 99.8
+            for distance in (float("nan"), -1.0, 301.0):
+                target.virtualStopDistance = distance
+                self.assertIsNone(read())
+            target.virtualStopDistance = 0.0
+            self.assertEqual(read(), 0.0)
+            target.virtualStopDistanceValid = False
+            self.assertIsNone(read())
+            source._service_data.return_value = SimpleNamespace(targets=[])
+            self.assertIsNone(read())
+
+    def test_hud_distinguishes_virtual_stop_and_hides_missing_value(self):
+        hud = renderer_methods()["Hud"]()
+        hud._panel_region = Mock(return_value=nullcontext())
+        hud._draw_text = Mock()
+        state = SimpleNamespace(virtual_stop_distance_m=17.5, auto_brake_hold_active=False)
+        for compact, y in ((True, 180.0 + 30.0 / 0.7), (False, 230.0 + 30.0 / 0.85)):
+            hud._compact_panel = compact
+            hud._draw_virtual_stop(state)
+            self.assertEqual(hud._draw_text.call_args.args[:3], ("EST STOP 18 m", DESIGN_WIDTH * 0.5, y))
+        hud._draw_text.reset_mock()
+        state.auto_brake_hold_active = True
+        hud._draw_virtual_stop(state)
+        hud._draw_text.assert_not_called()
+        state.auto_brake_hold_active = False
+        for value in (None, float("nan"), -1.0):
+            state.virtual_stop_distance_m = value
+            hud._draw_virtual_stop(state)
+        hud._draw_text.assert_not_called()
 
 
 class ChestnutHealthTests(unittest.TestCase):

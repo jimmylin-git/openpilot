@@ -225,6 +225,7 @@ class ClusterUiState:
     throttle: float = 0.0
     brake: float = 0.0
     model_path: tuple[ModelPathPoint, ...] = ()
+    model_path_fresh: bool = False
     detected_vehicles: tuple[DetectedVehicle, ...] = ()
     radar_points: tuple[RadarPoint, ...] = ()
     radar_info_mode: int = 4
@@ -283,6 +284,7 @@ class ClusterUiState:
     longitudinal_plan_allow_brake: bool | None = None
     longitudinal_t_follow_s: float | None = None
     longitudinal_desired_distance_m: float | None = None
+    virtual_stop_distance_m: float | None = None
     longitudinal_v_target_kph: float | None = None
     longitudinal_jerk_target_mps3: float | None = None
     lateral_plan_valid: bool | None = None

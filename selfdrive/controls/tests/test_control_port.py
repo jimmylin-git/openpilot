@@ -90,6 +90,42 @@ def stop_setup():
   return ns, ctrl
 
 
+@pytest.mark.parametrize('state,enabled,distance,valid', [
+  (1, True, 23.5, True), (2, True, 0.0, True),
+  (0, True, 23.5, False), (1, False, 23.5, False),
+  (1, True, None, False), (1, True, float('nan'), False), (1, True, -1.0, False),
+])
+def test_virtual_stop_published_only_when_available(state, enabled, distance, valid):
+  _, ctrl = stop_setup()
+  ctrl.state, ctrl.is_enabled, ctrl.near_stop_dist_m = state, enabled, distance
+  target = SimpleNamespace()
+  ctrl.write_to_msg(target)
+  assert target.virtualStopDistanceValid is valid
+  if valid:
+    assert target.virtualStopDistance == distance
+
+
+@pytest.mark.parametrize('inputs_valid', [True, False])
+def test_virtual_stop_publication_requires_live_inputs(inputs_valid):
+  _, controller = stop_setup()
+  controller.is_enabled, controller.state, controller.near_stop_dist_m = True, 1, 23.5
+  targets = [SimpleNamespace() for _ in range(3)]
+  plan = SimpleNamespace(init=lambda name, count: targets)
+  event = SimpleNamespace(longitudinalPlanDP=plan)
+  source = SimpleNamespace(schema=SimpleNamespace(enumerants={'cruise': 0, 'dtsc': 1, 'trafficStop': 2}), trafficStop=2)
+  ns = load('dragonpilot/selfdrive/controls/lib/longitudinal_planner.py', ['LongitudinalPlannerDP'],
+            messaging=SimpleNamespace(new_message=lambda service: event), LongitudinalPlanSource=source)
+  planner = ns.LongitudinalPlannerDP.__new__(ns.LongitudinalPlannerDP)
+  planner.accel_controller = SimpleNamespace(get_accel_personality=lambda: 0)
+  planner.traffic_stop = controller
+  planner.source, planner.output_v_target, planner.output_a_target = 0, 0.0, 0.0
+  sm = SimpleNamespace(all_checks=lambda service_list: inputs_valid)
+  pm = SimpleNamespace(send=Mock())
+  planner.publish_longitudinal_plan_dp(sm, pm)
+  assert targets[2].virtualStopDistanceValid is inputs_valid
+  pm.send.assert_called_once_with('longitudinalPlanDP', event)
+
+
 def stop_step(ctrl, distance=60, speed=30 / 3.6, rise=0, off=False, **car):
   xs = np.linspace(0, distance, 33).tolist()
   vs = [speed] + ([3.0] * 32 if off else [max(speed * (1 - i / 32), 0.3) for i in range(1, 33)])

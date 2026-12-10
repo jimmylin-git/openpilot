@@ -63,6 +63,8 @@ struct LongitudinalPlanDP @0x80ae746ee2596b11 {
     aTarget @5 :Float32;
     outputVtarget @6 :Float32;
     outputAtarget @7 :Float32;
+    virtualStopDistanceValid @8 :Bool;
+    virtualStopDistance @9 :Float32;  # metres, estimated virtual obstacle, not a measured stop line
   }
 
   enum LongitudinalPlanSource {
