@@ -657,15 +657,16 @@ the HUD also shows `EST STOP` and its distance. This is a model-derived
 control reference, not a measured traffic light or stop line, and does not
 guarantee that the vehicle will stop. It shares the central Auto Hold position
 and is hidden when Auto Hold is active, or when unavailable or stale.
-The driving scene draws the fresh model-predicted path; it is hidden when
-model data is missing, invalid, or stale. The blue path fades with distance
-and ends at the estimated virtual stop when it lies within the model horizon.
-The path is a visual estimate, not a measured stop line or a guarantee of braking.
+The blue distance indicator stays straight ahead of the ego vehicle rather
+than following model curvature. It is hidden when model data is missing,
+invalid, or stale, fades with distance, and ends at the estimated virtual stop
+when it lies within the model horizon. It does not show the vehicle's predicted
+trajectory or a measured stop line, and does not guarantee braking.
 The default drive camera sits closer to the ego roof, lower than the earlier
 high view, tilted downward, and shifted `5m` forward so route/live scene space
 is easier to see. Detected vehicles, radar points, and desired-distance markers
 compress signed longitudinal placement by `0.5` in the rendered scene only, so
-actual `20m` and `-10m` draw at rendered `10m` and `-5m`. The model path uses
+actual `20m` and `-10m` draw at rendered `10m` and `-5m`. The distance indicator uses
 the same compression. Distance labels keep
 the actual signed longitudinal values. The ego vehicle is drawn half a vehicle
 length behind the raw `0m` reference so its front bumper aligns to that

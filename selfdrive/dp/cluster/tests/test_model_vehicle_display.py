@@ -43,9 +43,23 @@ def test_model_path_fades_and_ends_at_virtual_stop():
     assert all(strip.color[:3] == strips[0].color[:3] for strip in strips)
     last = strips[-1]
     assert (last.left[-1].y + last.right[-1].y) / 2 == pytest.approx(scene.render_scene_forward_m(23.0))
-    assert (last.left[-1].x + last.right[-1].x) / 2 == pytest.approx(1.15)
+    assert (last.left[-1].x + last.right[-1].x) / 2 == pytest.approx(0.0)
     closer = scene.build_cluster_scene(replace(state, virtual_stop_distance_m=10.0)).planned_path
     assert (closer[-1].left[-1].y + closer[-1].right[-1].y) / 2 == pytest.approx(scene.render_scene_forward_m(10.0))
+
+
+@pytest.mark.parametrize(("phase", "offset"), [("off", 0.4), ("changing", 0.4), ("recentering", -0.75)])
+def test_straight_distance_indicator_stays_on_ego_vehicle(phase, offset):
+    state = replace(make_state(), cruise_display_state="engaged", lane_change_phase=phase, ego_lane_offset=offset,
+                    model_path_fresh=True, virtual_stop_distance_m=20.0,
+                    model_path=(ModelPathPoint(1.0, -2.0), ModelPathPoint(20.0, 3.0), ModelPathPoint(40.0, 8.0)))
+    frame = scene.build_cluster_scene(state)
+    ego_x = frame.vehicles[0].center.x
+    for strip in frame.planned_path:
+        for left, right in zip(strip.left, strip.right):
+            assert (left.x + right.x) / 2 == pytest.approx(ego_x)
+    first = frame.planned_path[0]
+    assert (first.left[0].y + first.right[0].y) / 2 == pytest.approx(scene.EGO_FORWARD_M)
 
 
 def test_model_path_does_not_extend_beyond_horizon_or_without_fresh_data():
