@@ -10,4 +10,8 @@ Layout:
   compile.py      on-device compile: QCOM warp JIT per camera + eGPU model JIT per ONNX (stateful or queued)
   runner.py       EgpuModelState: QCOM warp -> crop over USB -> eGPU model
   modeld_egpu.py  entry point, executed as a NativeProcess (fresh interpreter, vendored tinygrad)
+
+The cache-only port can enumerate /data/media/0/models/egpu automatically.
+Dashy `/api/egpu/models` and `/api/egpu/models/select` expose an offroad-only
+model selector; selected models are loaded by the runner on the next drive.
 """

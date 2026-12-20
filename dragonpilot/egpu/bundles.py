@@ -25,11 +25,12 @@ def get_active_bundle(params: Params) -> dict | None:
   return raw
 
 
-def select_cached_bundle(root: str | Path | None = None) -> dict | None:
+def cached_bundles(root: str | Path | None = None) -> list[dict]:
   root = Path(root) if root is not None else Path(model_root())
   models = sorted(root.glob(f"model_*_{CACHE_TAG}.pkl"), key=lambda p: p.stat().st_mtime, reverse=True)
   if not warps_present(str(root)):
-    return None
+    return []
+  bundles = []
   for model in models:
     sha256 = model.name.removeprefix("model_").split("_", 1)[0]
     bundle = {
@@ -42,8 +43,17 @@ def select_cached_bundle(root: str | Path | None = None) -> dict | None:
       "source": "cache",
     }
     if active_ready(bundle, root=str(root)):
-      return bundle
-  return None
+      bundles.append(bundle)
+  return bundles
+
+
+def select_cached_bundle(root: str | Path | None = None) -> dict | None:
+  bundles = cached_bundles(root)
+  return bundles[0] if bundles else None
+
+
+def bundle_for_sha256(sha256: str, root: str | Path | None = None) -> dict | None:
+  return next((bundle for bundle in cached_bundles(root) if bundle["sha256"] == sha256), None)
 
 
 def cached_ready_bundle(params: Params) -> dict | None:

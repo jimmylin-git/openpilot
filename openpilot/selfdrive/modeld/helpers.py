@@ -39,4 +39,11 @@ def wait_for_chestnut(timeout: float = 10.) -> None:
     time.sleep(0.1)
 
 def chestnut_compiled() -> bool:
-  return False
+  try:
+    from dragonpilot.egpu.bundles import cached_bundles
+    from openpilot.common.params import Params
+    if Params().get_bool("dp_egpu_failed"):
+      return False
+    return bool(cached_bundles())
+  except Exception:
+    return False

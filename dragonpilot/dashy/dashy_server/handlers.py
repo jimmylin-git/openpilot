@@ -39,6 +39,7 @@ from opendbc.car.common.conversions import Conversions
 from .cache import AppCache
 from .config import DEFAULT_DIR, DP_LOG_DIR, WEB_DIST_PATH, logger
 from .http import HTTPError, api_handler, get_safe_path, json_response, route_regex, text_response
+from dragonpilot.egpu.bundles import bundle_for_sha256, cached_bundles, get_active_bundle
 from .i18n import _build_i18n_map, _sync_language, base_multilang
 from openpilot.system.opview.common import auto_hold_status, handle_auto_hold, handle_exp_command
 from .params_util import _PARAM_SETTINGS, _get_param_value, _get_setting_value, _param_allowed, _save_param, eval_condition, resolve_value
@@ -425,6 +426,39 @@ def save_model_selection_api(request):
 
 
 @api_handler
+def get_egpu_model_list_api(request):
+  cache: AppCache = request.app['cache']
+  active = get_active_bundle(cache.params)
+  models = cached_bundles()
+  return json_response({
+    'models': [{
+      'sha256': model['sha256'],
+      'name': model['display_name'],
+      'short_name': model['short_name'],
+      'active': bool(active and active.get('sha256') == model['sha256']),
+    } for model in models],
+    'selected_sha256': active.get('sha256') if active else "",
+  })
+
+
+@api_handler
+def select_egpu_model_api(request):
+  cache: AppCache = request.app['cache']
+  params = cache.params
+  if not params.get_bool("IsOffroad"):
+    raise HTTPError(409, "Big-model selection requires offroad mode")
+  data = request.json()
+  sha256 = data.get('sha256', '')
+  bundle = bundle_for_sha256(sha256)
+  if bundle is None:
+    raise HTTPError(400, "Model is not present in the compiled eGPU cache")
+  params.put("dp_egpu_bundle", bundle, block=True)
+  params.put_bool("dp_egpu_failed", False, block=True)
+  cache.invalidate()
+  return json_response({'status': 'success', 'selected_sha256': sha256})
+
+
+@api_handler
 def get_auto_hold_api(request):
   cache: AppCache = request.app['cache']
   return json_response(auto_hold_status(cache.params))
@@ -468,6 +502,8 @@ def build_routes():
     ('POST', '/api/settings/params/{param_name}', save_param_api),
     ('GET', '/api/models', get_model_list_api),
     ('POST', '/api/models/select', save_model_selection_api),
+    ('GET', '/api/egpu/models', get_egpu_model_list_api),
+    ('POST', '/api/egpu/models/select', select_egpu_model_api),
     ('GET', '/api/auto_hold', get_auto_hold_api),
     ('POST', '/api/auto_hold', set_auto_hold_api),
     ('POST', '/api/opview/exp_command', set_opview_exp_command_api),  # opview 動態E2E模式-OSM判定
