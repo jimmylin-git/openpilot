@@ -1,6 +1,5 @@
 import os
 import math
-import json
 
 from openpilot.cereal import messaging, log
 from openpilot.common.basedir import BASEDIR
@@ -18,6 +17,7 @@ from openpilot.system.ui.widgets.html_render import HtmlModal
 from openpilot.system.ui.widgets.list_view import text_item, button_item, dual_button_item
 from openpilot.system.ui.widgets.option_dialog import MultiOptionDialog
 from openpilot.system.ui.widgets.scroller_tici import Scroller
+from dragonpilot.egpu.bundles import bundle_for_sha256, cached_bundles, get_active_bundle
 
 # Description constants
 DESCRIPTIONS = {
@@ -42,6 +42,15 @@ class DeviceLayout(Widget):
     self._dp_vehicle_selector_btn.action_item.set_value(ui_state.params.get("dp_dev_model_selected") or tr("[AUTO DETECT]"))
     self._dp_vehicle_selector_make_dialog: MultiOptionDialog | None = None
     self._dp_vehicle_selector_model_dialog: MultiOptionDialog | None = None
+    self._egpu_model_btn = button_item(
+      lambda: tr("eGPU Model"),
+      lambda: tr("SELECT"),
+      lambda: tr("Select a compiled big driving model. Selection is available only while offroad."),
+      callback=self._on_egpu_model_selector_btn_pressed,
+      enabled=ui_state.is_offroad,
+    )
+    self._egpu_model_dialog: MultiOptionDialog | None = None
+    self._update_egpu_model_value()
 
     items = self._initialize_items()
     self._scroller = Scroller(items, line_separator=True, spacing=0)
@@ -65,6 +74,7 @@ class DeviceLayout(Widget):
 
     items = [
       self._dp_vehicle_selector_btn,
+      self._egpu_model_btn,
       self._dp_on_off_road_btn,
       text_item(lambda: tr("Dongle ID"), self._params.get("DongleId") or (lambda: tr("N/A"))),
       text_item(lambda: tr("Serial"), self._params.get("HardwareSerial") or (lambda: tr("N/A"))),
@@ -207,6 +217,41 @@ class DeviceLayout(Widget):
 
   def _update_state(self):
     self._dp_vehicle_selector_btn.action_item.set_value(ui_state.params.get("dp_dev_model_selected") or tr("[AUTO DETECT]"))
+    self._update_egpu_model_value()
+
+  def _update_egpu_model_value(self):
+    active = get_active_bundle(self._params)
+    self._egpu_model_btn.action_item.set_value(active["display_name"] if active else tr("[AUTO]"))
+
+  def _on_egpu_model_selector_btn_pressed(self):
+    if not ui_state.is_offroad:
+      gui_app.push_widget(alert_dialog(tr("Big model selection requires offroad mode.")))
+      return
+    bundles = cached_bundles()
+    if not bundles:
+      gui_app.push_widget(alert_dialog(tr("No compiled eGPU models found.")))
+      return
+    display_names = [bundle["display_name"] for bundle in bundles]
+    active = get_active_bundle(self._params)
+    selected = active["display_name"] if active and active.get("sha256") in {b["sha256"] for b in bundles} else ""
+
+    def _on_model_selected(result: int):
+      if result == DialogResult.CONFIRM and self._egpu_model_dialog:
+        name = self._egpu_model_dialog.selection
+        bundle = next((item for item in bundles if item["display_name"] == name), None)
+        if bundle is not None and bundle_for_sha256(bundle["sha256"]) is not None:
+          self._params.put("dp_egpu_bundle", bundle, block=True)
+          self._params.put_bool("dp_egpu_failed", False, block=True)
+          self._update_egpu_model_value()
+      self._egpu_model_dialog = None
+
+    self._egpu_model_dialog = MultiOptionDialog(
+      tr("Select eGPU Driving Model"),
+      display_names,
+      selected,
+      callback=_on_model_selected,
+    )
+    gui_app.push_widget(self._egpu_model_dialog)
 
   def _on_vehicle_selector_btn_pressed(self):
     # dp_dev_model_list is declared as JSON, so params.get returns a parsed dict

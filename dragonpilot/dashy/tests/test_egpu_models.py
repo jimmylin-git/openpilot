@@ -82,3 +82,15 @@ def test_web_ui_exposes_cached_egpu_model_selector():
   assert '${t("egpu","cpu","eGPU")}' in script
   assert 'case"egpu":await this._loadEgpuTab()' in script
   assert 'eGPU BIG MODEL' in script
+
+
+def test_native_device_settings_exposes_cached_egpu_selector():
+  source = (ROOT / "openpilot/selfdrive/ui/layouts/settings/device.py").read_text(encoding="utf-8")
+  tree = ast.parse(source)
+  device = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "DeviceLayout")
+  methods = {node.name for node in device.body if isinstance(node, ast.FunctionDef)}
+  assert "_on_egpu_model_selector_btn_pressed" in methods
+  assert "_update_egpu_model_value" in methods
+  assert 'tr("eGPU Model")' in source
+  assert 'tr("Big model selection requires offroad mode.")' in source
+  assert 'params.put("dp_egpu_bundle"' in source
