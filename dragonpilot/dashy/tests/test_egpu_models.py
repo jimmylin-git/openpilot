@@ -79,3 +79,6 @@ def test_web_ui_exposes_cached_egpu_model_selector():
   assert "getEgpuModels:Y" in script and "selectEgpuModel:X" in script
   assert "Select eGPU Driving Model" in script
   assert "await Zt(u,!0)" in script
+  assert '${t("egpu","cpu","eGPU")}' in script
+  assert 'case"egpu":await this._loadEgpuTab()' in script
+  assert 'eGPU BIG MODEL' in script
