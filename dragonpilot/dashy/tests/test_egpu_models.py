@@ -70,3 +70,12 @@ def test_selection_persists_valid_model_offroad():
   params.put.assert_called_once_with("dp_egpu_bundle", bundles[0], block=True)
   params.put_bool.assert_called_once_with("dp_egpu_failed", False, block=True)
   assert body["selected_sha256"] == "known"
+
+
+def test_web_ui_exposes_cached_egpu_model_selector():
+  script = (ROOT / "dragonpilot/dashy/web/dist/js/app.js").read_text(encoding="utf-8")
+  assert 'c("/api/egpu/models")' in script
+  assert 'd("/api/egpu/models/select",{sha256:g})' in script
+  assert "getEgpuModels:Y" in script and "selectEgpuModel:X" in script
+  assert "Select eGPU Driving Model" in script
+  assert "await Zt(u,!0)" in script
