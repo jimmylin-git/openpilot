@@ -333,6 +333,10 @@ class Device:
     self._interactive_timeout_callbacks: list[Callable] = []
     self._prev_timed_out = False
     self._awake: bool = True
+    self._display_mode_ready = False
+    self._first_onroad_time: float | None = None
+    self._tr_display_mode: int | None = None
+    self._tr_touch_active = False
 
     self._offroad_brightness: int = BACKLIGHT_OFFROAD
     self._last_brightness: int = 0
@@ -423,6 +427,8 @@ class Device:
   # // 3 MAIN- - ACC MAIN on = Display OFF
   # // 4 OP- - OP enabled = Display OFF
   def _ignition_state_ovrride(self, ignition):
+    if ui_state.dp_ui_display_mode in (5, 6):
+      return False
     # 0 stock behaviour or ignition is off
     if ui_state.dp_ui_display_mode == 0 or not ignition:
       return ignition
@@ -464,12 +470,33 @@ class Device:
     return ignition
 
   def _update_wakefulness(self):
+    if not self._display_mode_ready:
+      now = time.monotonic()
+      if not ui_state.started:
+        self._first_onroad_time = None
+      elif self._first_onroad_time is None:
+        self._first_onroad_time = now
+      elif now - self._first_onroad_time >= 2.0:
+        self._display_mode_ready = True
+
+      if not self._display_mode_ready:
+        self._set_awake(True)
+        return
+
+    tr_mode = ui_state.dp_ui_display_mode if ui_state.dp_ui_display_mode in (5, 6) else None
+    if tr_mode != self._tr_display_mode:
+      self._tr_touch_active = False
+      self._tr_display_mode = tr_mode
+
     # Handle interactive timeout
     ignition_just_turned_off = not ui_state.ignition and self._ignition
     self._ignition = ui_state.ignition
 
-    if ignition_just_turned_off or any(ev.left_down for ev in gui_app.mouse_events):
+    touched = any(ev.left_down for ev in gui_app.mouse_events)
+    if touched or (ignition_just_turned_off and tr_mode is None):
       self._reset_interactive_timeout()
+    if touched and tr_mode is not None:
+      self._tr_touch_active = True
 
     interaction_timeout = time.monotonic() > self._interaction_time
     if interaction_timeout and not self._prev_timed_out:
@@ -479,7 +506,10 @@ class Device:
 
     ignition = self._ignition_state_ovrride(ui_state.ignition)
 
-    self._set_awake(ignition or not interaction_timeout or PC)
+    if tr_mode is not None:
+      self._set_awake(self._tr_touch_active and not interaction_timeout)
+    else:
+      self._set_awake(ignition or not interaction_timeout or PC)
 
   def _set_awake(self, on: bool):
     if on != self._awake:

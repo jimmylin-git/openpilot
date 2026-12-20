@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12.3, <3.13"
 
 [manifest]
@@ -602,7 +602,6 @@ testing = [
 name = "openpilot"
 version = "0.1.0"
 source = { editable = "." }
-default-groups = ["standalone"]
 dependencies = [
     { name = "comma-deps-acados" },
     { name = "comma-deps-capnproto" },
@@ -615,6 +614,7 @@ dependencies = [
     { name = "inputs" },
     { name = "jeepney" },
     { name = "numpy" },
+    { name = "pillow" },
     { name = "pycapnp" },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "requests" },
@@ -679,6 +679,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.0" },
     { name = "opendbc", marker = "extra == 'submodules'", editable = "opendbc_repo" },
     { name = "pandacan", marker = "extra == 'submodules'", editable = "panda" },
+    { name = "pillow" },
     { name = "pycapnp", specifier = "==2.1.0" },
     { name = "pyjwt", extras = ["crypto"] },
     { name = "rednose", marker = "extra == 'submodules'", editable = "rednose_repo" },
