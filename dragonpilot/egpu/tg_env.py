@@ -19,8 +19,9 @@ if "tinygrad" in sys.modules and not Path(sys.modules["tinygrad"].__file__).reso
 # drop the script's own dir: its module names (constants, usb, manager, ...) must not shadow anything
 sys.path[:] = [p for p in sys.path if Path(p or '.').resolve() != EGPU_DIR]
 sys.path.insert(0, str(VENDORED))
-if str(BASEDIR) not in sys.path:
-  sys.path.insert(1, str(BASEDIR))
+for path in (str(BASEDIR), str(BASEDIR / "jetlink_repo")):
+  if path not in sys.path:
+    sys.path.insert(1, path)
 
 os.environ.setdefault('GMMU', '0')  # chestnut fast loading (sunnypilot modeld)
 if os.path.isfile('/TICI'):

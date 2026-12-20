@@ -11,7 +11,7 @@ def _egpu_model(started, params, CP) -> bool:
 
 
 PROCS = [
-  PythonProcess("egpu_manager", "dragonpilot.egpu.cache_manager", always_run, enabled=not PC),
+  PythonProcess("egpu_manager", "dragonpilot.egpu.manager", always_run, enabled=not PC),
   NativeProcess("modeld_egpu", "dragonpilot/egpu", [executable, "./modeld_egpu.py"],
                 and_(only_onroad, _egpu_model), enabled=not PC),
 ]

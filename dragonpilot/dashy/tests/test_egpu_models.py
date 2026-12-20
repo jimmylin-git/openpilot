@@ -22,9 +22,10 @@ def load_handlers(monkeypatch, bundles, active):
       setattr(self, "status", status), setattr(self, "reason", reason), Exception.__init__(self, reason)
     )[-1]}),
     "json_response": lambda value, status=200: (status, value),
-    "cached_bundles": lambda: bundles,
+    "available_bundles": lambda params: bundles,
     "get_active_bundle": lambda params: active,
-    "bundle_for_sha256": lambda sha: next((b for b in bundles if b["sha256"] == sha), None),
+    "bundle_for_sha256": lambda sha, params=None: next((b for b in bundles if b["sha256"] == sha), None),
+    "P_DOWNLOAD_REF": "dp_egpu_download_ref",
   }
   exec(compile(ast.Module(body=functions, type_ignores=[]), str(path), "exec"), namespace)
   return namespace
@@ -37,8 +38,10 @@ def request(params, data=None):
 
 def test_lists_cached_models_and_marks_active():
   bundles = [
-    {"sha256": "new", "display_name": "cached new", "short_name": "new"},
-    {"sha256": "old", "display_name": "cached old", "short_name": "old"},
+    {"sha256": "new", "ref": "new", "display_name": "cached new", "short_name": "new",
+     "downloaded": True, "compiled": True},
+    {"sha256": "old", "ref": "old", "display_name": "cached old", "short_name": "old",
+     "downloaded": True, "compiled": True},
   ]
   handlers = load_handlers(None, bundles, {"sha256": "old"})
   status, body = handlers["get_egpu_model_list_api"](request(Mock()))
@@ -70,6 +73,17 @@ def test_selection_persists_valid_model_offroad():
   params.put.assert_called_once_with("dp_egpu_bundle", bundles[0], block=True)
   params.put_bool.assert_called_once_with("dp_egpu_failed", False, block=True)
   assert body["selected_sha256"] == "known"
+
+
+def test_selection_queues_uncached_catalog_model_download():
+  bundles = [{"sha256": "known", "ref": "ref"*14, "display_name": "catalog model",
+              "short_name": "model", "downloaded": False, "compiled": False}]
+  params = Mock()
+  params.get_bool.return_value = True
+  handlers = load_handlers(None, bundles, None)
+  _, body = handlers["select_egpu_model_api"](request(params, {"sha256": "known"}))
+  params.put.assert_called_once_with("dp_egpu_download_ref", bundles[0]["ref"], block=True)
+  assert body["downloading"] is True
 
 
 def test_web_ui_exposes_cached_egpu_model_selector():

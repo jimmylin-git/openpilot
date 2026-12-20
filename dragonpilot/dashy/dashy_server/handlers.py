@@ -37,9 +37,13 @@ from dragonpilot.settings import SETTINGS
 from opendbc.car.common.conversions import Conversions
 
 from .cache import AppCache
-from .config import DEFAULT_DIR, DP_LOG_DIR, WEB_DIST_PATH, logger
+from .config import DEFAULT_DIR, WEB_DIST_PATH, logger
 from .http import HTTPError, api_handler, get_safe_path, json_response, route_regex, text_response
-from dragonpilot.egpu.bundles import bundle_for_sha256, cached_bundles, get_active_bundle
+from dragonpilot.egpu.bundles import available_bundles, bundle_for_sha256, get_active_bundle
+from dragonpilot.egpu.constants import (
+  BUSY_STATES, P_AUTO_DEFAULT, P_CLEAR_CACHE, P_DELETE_REF,
+  P_DOWNLOAD_REF, P_ENABLED, P_FAILED, P_LOADING, P_MANIFEST_SYNC, P_PRESENT, P_RUNNING, P_STATUS,
+)
 from .i18n import _build_i18n_map, _sync_language, base_multilang
 from openpilot.system.opview.common import auto_hold_status, handle_auto_hold, handle_exp_command
 from .params_util import _PARAM_SETTINGS, _get_param_value, _get_setting_value, _param_allowed, _save_param, eval_condition, resolve_value
@@ -429,13 +433,17 @@ def save_model_selection_api(request):
 def get_egpu_model_list_api(request):
   cache: AppCache = request.app['cache']
   active = get_active_bundle(cache.params)
-  models = cached_bundles()
+  models = available_bundles(cache.params)
   return json_response({
     'models': [{
       'sha256': model['sha256'],
       'name': model['display_name'],
       'short_name': model['short_name'],
-      'active': bool(active and active.get('sha256') == model['sha256']),
+      'ref': model['ref'],
+      'downloaded': model['downloaded'],
+      'compiled': model['compiled'],
+      'active': bool(active and (active.get('ref') == model['ref'] or
+                                 active.get('sha256') == model['sha256'])),
     } for model in models],
     'selected_sha256': active.get('sha256') if active else "",
   })
@@ -449,13 +457,79 @@ def select_egpu_model_api(request):
     raise HTTPError(409, "Big-model selection requires offroad mode")
   data = request.json()
   sha256 = data.get('sha256', '')
-  bundle = bundle_for_sha256(sha256)
+  models = available_bundles(params)
+  bundle = bundle_for_sha256(sha256, params)
   if bundle is None:
-    raise HTTPError(400, "Model is not present in the compiled eGPU cache")
-  params.put("dp_egpu_bundle", bundle, block=True)
-  params.put_bool("dp_egpu_failed", False, block=True)
+    bundle = next((model for model in models if model.get("sha256") == sha256), None)
+  if bundle is None:
+    raise HTTPError(400, "Model is not present in the catalog or compiled cache")
+  if bundle.get("compiled", True):
+    params.put("dp_egpu_bundle", bundle, block=True)
+    params.put_bool("dp_egpu_failed", False, block=True)
+  else:
+    params.put(P_DOWNLOAD_REF, bundle["ref"], block=True)
   cache.invalidate()
-  return json_response({'status': 'success', 'selected_sha256': sha256})
+  return json_response({'status': 'success', 'selected_sha256': sha256,
+                        'downloading': not bundle.get("compiled", True)})
+
+
+@api_handler
+def get_egpu_status_api(request):
+  cache: AppCache = request.app['cache']
+  params = cache.params
+  active = get_active_bundle(params)
+  models = available_bundles(params)
+  progress = params.get(P_STATUS) or {}
+  pending = params.get(P_DOWNLOAD_REF)
+  return json_response({
+    'offroad': params.get_bool("IsOffroad"),
+    'enabled': params.get_bool(P_ENABLED),
+    'present': params.get_bool(P_PRESENT),
+    'loading': params.get_bool(P_LOADING),
+    'running': params.get_bool(P_RUNNING),
+    'failed': params.get_bool(P_FAILED),
+    'active': active or {},
+    'models': models,
+    'pending': pending,
+    'progress': progress,
+    'busy': bool(pending) or progress.get("state") in BUSY_STATES
+            or bool(params.get(P_DELETE_REF)) or params.get_bool(P_CLEAR_CACHE),
+  })
+
+
+@api_handler
+def egpu_action_api(request):
+  cache: AppCache = request.app['cache']
+  params = cache.params
+  if not params.get_bool("IsOffroad"):
+    raise HTTPError(409, "Changes require offroad mode")
+  data = request.json()
+  action, value = data.get("action"), data.get("value")
+  if action == "enabled":
+    if type(value) is not bool:
+      raise HTTPError(400, "Enabled must be a boolean")
+    params.put_bool(P_ENABLED, value)
+  elif action == "refresh":
+    params.put(P_MANIFEST_SYNC, 0)
+  elif action == "cancel":
+    params.put_bool(P_AUTO_DEFAULT, False)
+    params.remove(P_DOWNLOAD_REF)
+  elif action == "select":
+    bundle = next((item for item in available_bundles(params) if item["ref"] == value), None)
+    if bundle is None:
+      raise HTTPError(400, "Model is not in the catalog")
+    params.put_bool(P_AUTO_DEFAULT, False)
+    params.put(P_DOWNLOAD_REF, bundle["ref"])
+  elif action == "delete":
+    if not isinstance(value, str):
+      raise HTTPError(400, "Model ref is required")
+    params.put(P_DELETE_REF, value)
+  elif action == "clear":
+    params.put_bool(P_CLEAR_CACHE, True)
+  else:
+    raise HTTPError(400, "Unknown eGPU action")
+  cache.invalidate()
+  return json_response({'ok': True})
 
 
 @api_handler
@@ -504,6 +578,8 @@ def build_routes():
     ('POST', '/api/models/select', save_model_selection_api),
     ('GET', '/api/egpu/models', get_egpu_model_list_api),
     ('POST', '/api/egpu/models/select', select_egpu_model_api),
+    ('GET', '/api/egpu', get_egpu_status_api),
+    ('POST', '/api/egpu', egpu_action_api),
     ('GET', '/api/auto_hold', get_auto_hold_api),
     ('POST', '/api/auto_hold', set_auto_hold_api),
     ('POST', '/api/opview/exp_command', set_opview_exp_command_api),  # opview 動態E2E模式-OSM判定

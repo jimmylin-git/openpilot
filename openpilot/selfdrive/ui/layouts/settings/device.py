@@ -17,7 +17,8 @@ from openpilot.system.ui.widgets.html_render import HtmlModal
 from openpilot.system.ui.widgets.list_view import text_item, button_item, dual_button_item
 from openpilot.system.ui.widgets.option_dialog import MultiOptionDialog
 from openpilot.system.ui.widgets.scroller_tici import Scroller
-from dragonpilot.egpu.bundles import bundle_for_sha256, cached_bundles, get_active_bundle
+from dragonpilot.egpu.bundles import available_bundles, get_active_bundle, model_compiled, pointer_for
+from dragonpilot.egpu.constants import P_DOWNLOAD_REF
 
 # Description constants
 DESCRIPTIONS = {
@@ -69,8 +70,11 @@ class DeviceLayout(Widget):
     self._power_off_btn = dual_button_item(lambda: tr("Reboot"), lambda: tr("Power Off"),
                                            left_callback=self._reboot_prompt, right_callback=self._power_off_prompt)
 
-    self._dp_on_off_road_btn = button_item(lambda: tr("On/Off Road"), lambda: tr("Go Offroad"), lambda: tr("Force openpilot to go into onroad/offroad state.<br>(e.g. for update purpose)"),
-                                        callback=self._dp_on_off_road_prompt)
+    self._dp_on_off_road_btn = button_item(
+      lambda: tr("On/Off Road"), lambda: tr("Go Offroad"),
+      lambda: tr("Force openpilot to go into onroad/offroad state.<br>(e.g. for update purpose)"),
+      callback=self._dp_on_off_road_prompt,
+    )
 
     items = [
       self._dp_vehicle_selector_btn,
@@ -227,22 +231,31 @@ class DeviceLayout(Widget):
     if not ui_state.is_offroad:
       gui_app.push_widget(alert_dialog(tr("Big model selection requires offroad mode.")))
       return
-    bundles = cached_bundles()
+    bundles = available_bundles(self._params)
     if not bundles:
-      gui_app.push_widget(alert_dialog(tr("No compiled eGPU models found.")))
+      gui_app.push_widget(alert_dialog(tr("No eGPU models found.")))
       return
-    display_names = [bundle["display_name"] for bundle in bundles]
+    display_names = [
+      f'{bundle["display_name"]} [{tr("READY") if bundle["compiled"] else tr("DOWNLOAD")}]'
+      for bundle in bundles
+    ]
     active = get_active_bundle(self._params)
-    selected = active["display_name"] if active and active.get("sha256") in {b["sha256"] for b in bundles} else ""
+    selected = next((name for name, bundle in zip(display_names, bundles, strict=True)
+                     if active and active.get("ref") == bundle["ref"]), "")
 
     def _on_model_selected(result: int):
       if result == DialogResult.CONFIRM and self._egpu_model_dialog:
         name = self._egpu_model_dialog.selection
-        bundle = next((item for item in bundles if item["display_name"] == name), None)
-        if bundle is not None and bundle_for_sha256(bundle["sha256"]) is not None:
-          self._params.put("dp_egpu_bundle", bundle, block=True)
+        bundle = next((item for label, item in zip(display_names, bundles, strict=True) if label == name), None)
+        if bundle is None:
+          return
+        pointer = pointer_for(self._params, bundle["ref"])
+        if pointer and model_compiled(pointer["oid"]):
+          self._params.put("dp_egpu_bundle", {**bundle, "sha256": pointer["oid"]}, block=True)
           self._params.put_bool("dp_egpu_failed", False, block=True)
-          self._update_egpu_model_value()
+        else:
+          self._params.put(P_DOWNLOAD_REF, bundle["ref"], block=True)
+        self._update_egpu_model_value()
       self._egpu_model_dialog = None
 
     self._egpu_model_dialog = MultiOptionDialog(
