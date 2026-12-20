@@ -1,0 +1,38 @@
+import ast
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def test_modeld_accepts_external_egpu_loader_without_stock_model():
+  tree = ast.parse((ROOT / "openpilot/selfdrive/modeld/modeld.py").read_text(encoding="utf-8"))
+  main = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "main")
+  assert [arg.arg for arg in main.args.args] == ["demo", "egpu_loader"]
+  source = ast.unparse(main)
+  assert "EGPU = egpu_loader is not None" in source
+  assert "model = egpu_loader(cam_w, cam_h)" in source
+  assert "if EGPU or not model.chestnut:" in source
+  assert "model.get_action(" in source
+
+
+def test_manager_routes_stock_and_cached_egpu_exclusively():
+  process = ast.parse((ROOT / "openpilot/system/manager/process_config.py").read_text(encoding="utf-8"))
+  stock = next(node for node in process.body if isinstance(node, ast.FunctionDef) and node.name == "stock_modeld")
+  assert "not EGPU_ROUTE.update(started, params)" in ast.unparse(stock)
+  procs = ast.parse((ROOT / "dragonpilot/system/manager/procs/75_egpu.py").read_text(encoding="utf-8"))
+  source = ast.unparse(procs)
+  assert "NativeProcess('modeld_egpu'" in source
+  assert "PythonProcess('egpu_manager'" in source
+  assert "_egpu_model" in source
+
+
+def test_cached_runner_uses_v1_cereal_and_finish_callback():
+  path = ROOT / "dragonpilot/egpu/runner.py"
+  source = path.read_text(encoding="utf-8")
+  tree = ast.parse(source)
+  run = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == "run")
+  run_source = ast.unparse(run)
+  assert "from openpilot.cereal import log" in source
+  assert "from cereal import log" not in source
+  assert "after_enqueue is not None" in run_source

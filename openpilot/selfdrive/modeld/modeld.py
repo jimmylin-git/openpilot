@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+from __future__ import annotations
+
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, cast
 import base64
@@ -8,13 +10,15 @@ from functools import cached_property
 import os
 os.environ['GMMU'] = '0' # for chestnut fast loading, noop for qcom
 os.environ.setdefault('AM_POWER_LIMIT', '100')
-from tinygrad.device import Buffer, Device
-from tinygrad.dtype import DType, dtypes
-from tinygrad.engine.jit import CapturedJit
-from tinygrad.codegen.compile import lower_and_compile
-from tinygrad.tensor import Tensor
-from tinygrad.helpers import round_up
-from tinygrad.uop.ops import UOp
+EGPU_PROCESS = os.getenv("DP_EGPU_PROCESS") == "1"
+if not EGPU_PROCESS:
+  from tinygrad.device import Buffer, Device
+  from tinygrad.dtype import DType, dtypes
+  from tinygrad.engine.jit import CapturedJit
+  from tinygrad.codegen.compile import lower_and_compile
+  from tinygrad.tensor import Tensor
+  from tinygrad.helpers import round_up
+  from tinygrad.uop.ops import UOp
 if TYPE_CHECKING:
   from tinygrad.runtime.ops_amd import AMDDevice
 import math
@@ -244,12 +248,13 @@ class ModelState:
     self.prev_desire[:] = 0
 
 
-def main(demo=False):
+def main(demo=False, egpu_loader=None):
   cloudlog.warning("modeld init")
+  EGPU = egpu_loader is not None
 
   # a cable is a chestnut on its way, unless a USB host is on it
-  CHESTNUT = chestnut_compiled() and (chestnut_present() or (cable_connected() and not usb_host_connected()))
-  if CHESTNUT:
+  CHESTNUT = EGPU or (chestnut_compiled() and (chestnut_present() or (cable_connected() and not usb_host_connected())))
+  if CHESTNUT and not EGPU:
     from tinygrad.runtime.ops_amd import AMDDevice
     AMDDevice.wait_timeout_ms = 3000
   params = Params()
@@ -286,7 +291,10 @@ def main(demo=False):
   st = time.monotonic()
   cloudlog.warning("loading model")
   model = None
-  if CHESTNUT:
+  if EGPU:
+    model = egpu_loader(cam_w, cam_h)
+    small_model = None
+  elif CHESTNUT:
     big_model = None
     def load_big():
       nonlocal big_model
@@ -309,7 +317,10 @@ def main(demo=False):
     else:
       params.put_bool("ChestnutActive", model is not None)
 
-  small_model = ModelState(cam_w, cam_h, False) if model is None or CHESTNUT else None
+  if EGPU:
+    small_model = None
+  else:
+    small_model = ModelState(cam_w, cam_h, False)
   if model is None:
     model = small_model
   assert model is not None
@@ -319,20 +330,23 @@ def main(demo=False):
   config_realtime_process(7, 54)
 
   # messaging
-  pub_socks = ["modelV2", "drivingModelData", "cameraOdometry", "modelExt"] + (["chestnutGpuState"] if CHESTNUT else [])
+  pub_socks = ["modelV2", "drivingModelData", "cameraOdometry", "modelExt"] + (
+    ["chestnutGpuState"] if CHESTNUT and not EGPU else []
+  )
   pm = PubMaster(pub_socks)
   sm = SubMaster(["deviceState", "carState", "narrowRoadCameraState", "extrinsicsCalibration", "driverMonitoringState",
                   "carControl", "controlsState", "lateralDelay"])
 
   publish_state = PublishState()
   params = Params()
-  chestnut_state = ChestnutGpuState(pm, model.chestnut) if CHESTNUT else None
+  chestnut_state = ChestnutGpuState(pm, model.chestnut) if CHESTNUT and not EGPU else None
 
   # setup filter to track dropped frames
   frame_dropped_filter = FirstOrderFilter(0., 10., 1. / ModelConstants.MODEL_RUN_FREQ)
   frame_id = 0
   last_vipc_frame_id = 0
   run_count = 0
+  gpu_output_started = False
 
   model_transform_main = np.zeros((3, 3), dtype=np.float32)
   model_transform_extra = np.zeros((3, 3), dtype=np.float32)
@@ -349,7 +363,7 @@ def main(demo=False):
 
   # TODO this needs more thought, use .2s extra for now to estimate other delays
   # TODO Move smooth seconds to action function
-  long_delay = CP.longitudinalActuatorDelay + LONG_SMOOTH_SECONDS
+  long_delay = CP.longitudinalActuatorDelay + (model.LONG_SMOOTH_SECONDS if EGPU else LONG_SMOOTH_SECONDS)
   prev_action = log.ModelDataV2.Action()
 
   dp_lat_lca_speed = int(params.get("dp_lat_lca_speed"))
@@ -398,7 +412,7 @@ def main(demo=False):
     frame_id = sm["narrowRoadCameraState"].frameId
     desire = probe_desire_override(desire, frame_id)
     v_ego = max(sm["carState"].vEgo, 0.)
-    lat_delay = sm["lateralDelay"].lateralDelay + LAT_SMOOTH_SECONDS
+    lat_delay = sm["lateralDelay"].lateralDelay + (model.LAT_SMOOTH_SECONDS if EGPU else LAT_SMOOTH_SECONDS)
     if sm.updated["extrinsicsCalibration"] and sm.seen['narrowRoadCameraState'] and sm.seen['deviceState']:
       device_from_calib_euler = np.array(sm["extrinsicsCalibration"].rpyCalib, dtype=np.float32)
       dc = DEVICE_CAMERAS[(str(sm['deviceState'].deviceType), str(sm['narrowRoadCameraState'].sensor))]
@@ -444,7 +458,7 @@ def main(demo=False):
                        run_count % round(ModelConstants.MODEL_RUN_FREQ / SERVICE_LIST['chestnutGpuState'].frequency) == 0)
       model_output = model.run(bufs, transforms, inputs, chestnut_state.send if send_chestnut else None)
     except Exception:
-      if not model.chestnut:
+      if EGPU or not model.chestnut:
         raise
       # fallback to small model
       cloudlog.exception("big model failed, fall back to small")
@@ -466,12 +480,20 @@ def main(demo=False):
 
       if not sm['carControl'].latActive:
         prev_action.desiredCurvature = sm['controlsState'].curvature
-      action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego)
+      action = (model.get_action(model_output, prev_action, lat_action_t, long_action_t, v_ego, 0)
+                if EGPU and hasattr(model, "get_action")
+                else get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego))
       prev_action = action
       fill_model_msg(modelv2_send, model_output, action,
                      publish_state, meta_main.frame_id, meta_extra.frame_id, frame_id,
                      frame_drop_ratio, meta_main.timestamp_eof, model_execution_time, extrinsics_calibration_seen)
       modelv2_send.modelV2.big = model.chestnut
+      if EGPU and not gpu_output_started:
+        params.put_bool("dp_egpu_running", True)
+        params.put_bool("dp_egpu_loading", False)
+        params.put_bool("ChestnutActive", True)
+        params.put_bool("ChestnutLoading", False)
+        gpu_output_started = True
 
       desire_state = modelv2_send.modelV2.meta.desireState
       l_lane_change_prob = desire_state[log.Desire.laneChangeLeft]
@@ -480,7 +502,8 @@ def main(demo=False):
       RED.update(modelv2_send.modelV2.roadEdgeStds, modelv2_send.modelV2.laneLineProbs)
       model_ext_send.modelExt.leftEdgeDetected = RED.left_edge_detected
       model_ext_send.modelExt.rightEdgeDetected = RED.right_edge_detected
-      DH.update(sm['carState'], sm['carControl'].latActive, lane_change_prob, RED.left_edge_detected, RED.right_edge_detected, modelv2_send.modelV2.laneLineProbs)
+      DH.update(sm['carState'], sm['carControl'].latActive, lane_change_prob,
+                RED.left_edge_detected, RED.right_edge_detected, modelv2_send.modelV2.laneLineProbs)
       modelv2_send.modelV2.meta.laneChangeState = DH.lane_change_state
       modelv2_send.modelV2.meta.laneChangeDirection = DH.lane_change_direction
 

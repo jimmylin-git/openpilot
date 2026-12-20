@@ -7,6 +7,7 @@ from openpilot.common.params import Params
 from openpilot.common.hardware import PC, COMMA_HARDWARE
 from openpilot.system.manager.process import PythonProcess, NativeProcess, DaemonProcess
 from openpilot.system.opview import common as opview_common
+from dragonpilot.egpu.bundles import EGPU_ROUTE
 
 WEBCAM = os.getenv("USE_WEBCAM") is not None
 
@@ -18,6 +19,9 @@ def driverview(started: bool, params: Params, CP: car.CarParams) -> bool:
 
 def notcar(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started and CP.notCar
+
+def stock_modeld(started: bool, params: Params, CP: car.CarParams) -> bool:
+  return started and not EGPU_ROUTE.update(started, params)
 
 def iscar(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started and not CP.notCar
@@ -99,7 +103,7 @@ procs = [
   PythonProcess("micd", "openpilot.system.micd", iscar, enabled=not LITE),
   PythonProcess("timed", "openpilot.system.timed", always_run, enabled=not PC),
 
-  PythonProcess("modeld", "openpilot.selfdrive.modeld.modeld", only_onroad),
+  PythonProcess("modeld", "openpilot.selfdrive.modeld.modeld", stock_modeld),
   PythonProcess("navd", "openpilot.selfdrive.navigation.navd", navigation),
   PythonProcess("mapsd", "openpilot.selfdrive.navigation.mapsd", navigation),
   PythonProcess("dmonitoringmodeld", "openpilot.selfdrive.modeld.dmonitoringmodeld", driverview, enabled=(WEBCAM or not PC) and not LITE),
@@ -141,7 +145,7 @@ procs = [
 # exporting PROCS, with its gating predicate in the same file. Features therefore touch
 # neither the predicate region nor the procs list above, which used to be two shared
 # anchors colliding across 7 branches.
-from dragonpilot.system.manager.procs import dp_procs  # noqa: E402
+from dragonpilot.system.manager.procs import dp_procs
 procs += dp_procs()
 
 managed_processes = {p.name: p for p in procs}
