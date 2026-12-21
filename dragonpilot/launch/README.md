@@ -21,6 +21,8 @@ DP_LAUNCH_HOOKS="$DP_LAUNCH_HOOKS set_model_fingerprint"
 The `NN_` prefix is the run order and it is load-bearing:
 
 - **00-49** hardware detection. `set_tici_hw` exports `TICI_DOS`/`TICI_TRES`.
+- `30_chestnut.sh` keeps the shared TICI USB-C controller in host mode for
+  TURZX display modes (`5`/`6`) and grants the TURZX/eGPU USB IDs access.
 - **50-99** anything that depends on hardware detection having run.
 
 Pick a number with a gap either side so a later feature can slot between.

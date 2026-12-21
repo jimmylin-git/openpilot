@@ -105,6 +105,8 @@ SUBSYSTEM=="usb", ATTRS{idVendor}=="bbaa", ATTRS{idProduct}=="ddee", MODE="0666"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="3801", ATTRS{idProduct}=="ddcc", MODE="0666"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="3801", ATTRS{idProduct}=="ddee", MODE="0666"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="df11", MODE="0666"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1cbe", ATTRS{idProduct}=="0092", MODE="0666"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1cbe", ATTRS{idProduct}=="0123", MODE="0666"
 EOF
     # Batch AGNOS GPIO permissions so coldplug does not block Panda USB events
     # (same trick as StarPilot: one chmod for all GPIOs instead of one per device).
@@ -119,6 +121,8 @@ EOF
       done
     done
     udevadm trigger --subsystem-match=usb --attr-match=idVendor=0483 --attr-match=idProduct=df11
+    udevadm trigger --subsystem-match=usb --attr-match=idVendor=1cbe --attr-match=idProduct=0092
+    udevadm trigger --subsystem-match=usb --attr-match=idVendor=1cbe --attr-match=idProduct=0123
   '; then
     echo "install_panda_udev_rule failed; continuing with chmod fallbacks"
   fi
@@ -135,7 +139,7 @@ fix_panda_usb_perms() {
     [ -r "$d/idVendor" ] || continue
     vid=$(cat "$d/idVendor" 2>/dev/null); pid=$(cat "$d/idProduct" 2>/dev/null)
     case "$vid:$pid" in
-      bbaa:ddcc|bbaa:ddee|3801:ddcc|3801:ddee|0483:df11) ;;
+      bbaa:ddcc|bbaa:ddee|3801:ddcc|3801:ddee|0483:df11|1cbe:0092|1cbe:0123) ;;
       *) continue ;;
     esac
     node=$(printf '/dev/bus/usb/%03d/%03d' "$(cat "$d/busnum")" "$(cat "$d/devnum")") || continue

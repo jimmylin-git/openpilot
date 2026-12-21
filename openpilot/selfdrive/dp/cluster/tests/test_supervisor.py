@@ -147,6 +147,21 @@ def test_manager_only_runs_cluster_for_tr_modes():
             assert namespace["_cluster"](started, params, None) == (mode in (5, 6))
 
 
+def test_tici_launch_keeps_aux_host_for_turzx_and_grants_usb_access():
+    root = Path(__file__).resolve().parents[5]
+    launch = (root / "dragonpilot/launch/30_chestnut.sh").read_text(encoding="utf-8")
+    panda_launch = (root / "dragonpilot/launch/10_tici_hw.sh").read_text(encoding="utf-8")
+
+    assert 'display_mode" = "5"' in launch
+    assert 'display_mode" = "6"' in launch
+    assert "1cbe:0092" in launch and "1cbe:0123" in launch
+    assert "echo host" in launch
+    assert 'idVendor}=="1cbe"' in panda_launch
+    assert 'idProduct}=="0092"' in panda_launch
+    assert 'idProduct}=="0123"' in panda_launch
+    assert "1cbe:0092" in panda_launch and "1cbe:0123" in panda_launch
+
+
 def test_tr_modes_ignore_ignition_and_preserve_existing_modes():
     root = Path(__file__).resolve().parents[5]
     tree = ast.parse((root / "openpilot/selfdrive/ui/ui_state.py").read_text(encoding="utf-8"))

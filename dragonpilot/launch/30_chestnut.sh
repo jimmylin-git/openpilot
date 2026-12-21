@@ -1,4 +1,4 @@
-# dp - chestnut (eGPU) support on tici/tizi.
+# dp - aux USB device support on tici/tizi.
 #
 # chestnut enumerates on the aux USB-C port (a600000.ssusb - see usb.py's
 # PRIMARY_USB_CONTROLLER and chestnut/flash.py's PM_PATHS), which boots in OTG idle
@@ -17,19 +17,34 @@ set_chestnut_hw() {
   local mode="/sys/devices/platform/soc/a600000.ssusb/mode"
   [ -e "$mode" ] || return 0
 
-  # set_aux_panda already claimed host mode for an aux panda; leave it alone.
+  local display_mode
+  display_mode=$(cat /data/params/d/dp_ui_display_mode 2>/dev/null)
+
+  # If a TURZX model is selected, keep the shared OTG port in host mode
+  # after startup so devices can enumerate and survive later hotplug.
+  if [ "$display_mode" = "5" ] || [ "$display_mode" = "6" ]; then
+    echo "Selected aux USB device; keeping USB-C port in host mode"
+    echo host | sudo tee "$mode" >/dev/null 2>&1
+    fix_panda_usb_perms
+    return 0
+  fi
+
   [ "$(cat "$mode" 2>/dev/null)" = "host" ] && return 0
 
-  echo "Checking for chestnut (switching USB-C port to host mode)..."
+  echo "Checking for chestnut or TURZX (switching USB-C port to host mode)..."
   echo host | sudo tee "$mode" >/dev/null 2>&1
 
   # CHESTNUT_USB_IDS plus the ASM ROM-bootloader ids an unflashed board shows as;
   # hardwared's Chestnut class flashes it offroad once it is visible.
   for _ in $(seq 1 8); do
     sleep 0.5
-    if lsusb 2>/dev/null | grep -qiE 'add1:0001|3801:0001|174c:2464|174c:2463'; then
-      echo "chestnut detected (USB host mode kept)"
-      export CHESTNUT_HW=1
+    fix_panda_usb_perms
+    if lsusb 2>/dev/null | grep -qiE \
+      'add1:0001|3801:0001|174c:2464|174c:2463|1cbe:0092|1cbe:0123'; then
+      echo "aux USB device detected (USB host mode kept)"
+      if lsusb 2>/dev/null | grep -qiE 'add1:0001|3801:0001|174c:2464|174c:2463'; then
+        export CHESTNUT_HW=1
+      fi
       return 0
     fi
   done
