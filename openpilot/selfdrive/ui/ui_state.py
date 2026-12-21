@@ -337,6 +337,7 @@ class Device:
     self._first_onroad_time: float | None = None
     self._tr_display_mode: int | None = None
     self._tr_touch_active = False
+    self._wake_pending = False
 
     self._offroad_brightness: int = BACKLIGHT_OFFROAD
     self._last_brightness: int = 0
@@ -515,8 +516,18 @@ class Device:
     if on != self._awake:
       self._awake = on
       cloudlog.debug(f"setting display power {int(on)}")
-      HARDWARE.set_display_power(on)
-      gui_app.set_should_render(on)
+      if on:
+        self._wake_pending = True
+        gui_app.set_should_render(True)
+      else:
+        self._wake_pending = False
+        HARDWARE.set_display_power(False)
+        gui_app.set_should_render(False)
+
+  def notify_frame_rendered(self) -> None:
+    if self._wake_pending and self._awake:
+      self._wake_pending = False
+      HARDWARE.set_display_power(True)
 
 
 # Global instance

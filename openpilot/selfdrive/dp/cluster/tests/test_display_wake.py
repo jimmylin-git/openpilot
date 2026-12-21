@@ -23,6 +23,7 @@ def make_screen(mode, pc=False, ready=True):
     screen._first_onroad_time = None
     screen._tr_display_mode = None
     screen._tr_touch_active = False
+    screen._wake_pending = False
     screen._ignition = True
     screen._interaction_time = 160.0
     screen._prev_timed_out = False
@@ -31,6 +32,56 @@ def make_screen(mode, pc=False, ready=True):
     screen._set_awake = lambda on: setattr(screen, "awake", on)
     screen._reset_interactive_timeout = lambda: setattr(screen, "_interaction_time", clock.now + 5)
     return screen, state, app, clock, callbacks
+
+
+def test_screen_power_waits_for_fresh_frame():
+  root = Path(__file__).resolve().parents[5]
+  tree = ast.parse((root / "openpilot/selfdrive/ui/ui_state.py").read_text(encoding="utf-8"))
+  device = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "Device")
+  methods = [node for node in device.body if isinstance(node, ast.FunctionDef)
+             and node.name in ("_set_awake", "notify_frame_rendered")]
+  calls = []
+  app = SimpleNamespace(set_should_render=lambda on: calls.append(("render", on)))
+  hardware = SimpleNamespace(set_display_power=lambda on: calls.append(("power", on)))
+  namespace = {"gui_app": app, "HARDWARE": hardware, "cloudlog": SimpleNamespace(debug=lambda _msg: None)}
+  cls = ast.ClassDef(name="TestDevice", bases=[], keywords=[], body=methods, decorator_list=[])
+  exec(compile(ast.fix_missing_locations(ast.Module(body=[cls], type_ignores=[])), "<display power>", "exec"), namespace)
+  screen = namespace["TestDevice"]()
+  screen._awake = False
+  screen._wake_pending = False
+
+  screen._set_awake(True)
+  assert calls == [("render", True)]
+  screen.notify_frame_rendered()
+  assert calls == [("render", True), ("power", True)]
+
+  screen._set_awake(False)
+  assert calls[-2:] == [("power", False), ("render", False)]
+
+
+def test_render_yields_after_frame_commit():
+  root = Path(__file__).resolve().parents[5]
+  application_tree = ast.parse(
+    (root / "openpilot/system/ui/lib/application.py").read_text(encoding="utf-8"))
+  render = next(
+    node for node in ast.walk(application_tree)
+    if isinstance(node, ast.FunctionDef) and node.name == "render")
+  end_drawing = max(
+    node.lineno for node in ast.walk(render)
+    if isinstance(node, ast.Call) and ast.unparse(node.func) == "rl.end_drawing")
+  yield_true = next(
+    node for node in ast.walk(render)
+    if isinstance(node, ast.Yield) and "True" in ast.unparse(node.value))
+  assert end_drawing < yield_true.lineno
+
+  ui_tree = ast.parse((root / "openpilot/selfdrive/ui/ui.py").read_text(encoding="utf-8"))
+  notify = next(
+    node for node in ast.walk(ui_tree)
+    if isinstance(node, ast.Call) and ast.unparse(node.func) == "device.notify_frame_rendered")
+  rendered = next(
+    node for node in ast.walk(ui_tree)
+    if isinstance(node, ast.If) and ast.unparse(node.test) == "should_render")
+  assert notify in ast.walk(rendered)
 
 
 @pytest.mark.parametrize("mode", [5, 6])
