@@ -14,6 +14,7 @@ from openpilot.system.ui.lib.wifi_manager import WifiManager
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.network import NetworkUI
 from dragonpilot.selfdrive.ui.layouts.settings.dragonpilot import DragonpilotLayout
+from dragonpilot.selfdrive.ui.layouts.settings.egpu import EgpuLayout
 
 # Constants
 SIDEBAR_WIDTH = 500
@@ -39,6 +40,7 @@ class PanelType(IntEnum):
   FIREHOSE = 4
   DEVELOPER = 5
   DRAGONPILOT = 6
+  EGPU = 7
 
 
 @dataclass
@@ -65,6 +67,7 @@ class SettingsLayout(Widget):
       PanelType.FIREHOSE: PanelInfo(tr_noop("Firehose"), FirehoseLayout()),
       PanelType.DEVELOPER: PanelInfo(tr_noop("Developer"), DeveloperLayout()),
       PanelType.DRAGONPILOT: PanelInfo("dp", DragonpilotLayout()),
+      PanelType.EGPU: PanelInfo(tr_noop("eGPU"), EgpuLayout()),
     }
 
     self._font_medium = gui_app.font(FontWeight.MEDIUM)
