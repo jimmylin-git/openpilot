@@ -11,6 +11,16 @@ ROOT = Path(__file__).resolve().parents[1]
 TREE = ast.parse((ROOT / "cluster_renderer.py").read_text(encoding="utf-8"))
 RENDERER = next(node for node in TREE.body if isinstance(node, ast.ClassDef) and node.name == "ClusterUiRenderer")
 
+
+def test_external_cluster_uses_lightweight_procedural_ego_vehicle():
+    open_method = next(node for node in RENDERER.body
+                       if isinstance(node, ast.FunctionDef) and node.name == "open")
+    draw_method = next(node for node in RENDERER.body
+                       if isinstance(node, ast.FunctionDef) and node.name == "_draw_vehicle")
+    assert "_load_vehicle_model" not in ast.unparse(open_method)
+    assert "_draw_vehicle_model" not in ast.unparse(draw_method)
+
+
 @pytest.mark.parametrize("yaw", [0.0, math.pi / 2, -0.7])
 @pytest.mark.parametrize("confidence", [0.0, 1.0])
 @pytest.mark.parametrize("dimensions", [(2.0, 4.5, 1.5), (0.5, 1.0, 0.5)])

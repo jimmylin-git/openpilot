@@ -808,9 +808,6 @@ class ClusterUiRenderer:
         self._font = self._load_font()
         self._profile_add("renderer.open.load_font", profile_stage)
         profile_stage = self._profile_start()
-        self._load_vehicle_model()
-        self._profile_add("renderer.open.load_vehicle_model", profile_stage)
-        profile_stage = self._profile_start()
         self._load_drive_status_textures()
         self._profile_add("renderer.open.load_drive_status_textures", profile_stage)
         self._window_open = True
@@ -1835,7 +1832,7 @@ class ClusterUiRenderer:
         profile_stage = self._profile_start()
         scene = replace(scene, vehicles=vehicles_without_screen_overlap(
             scene.vehicles, camera, self.width, self.height, self._compact_panel,
-            self._vehicle_model is not None, scene.scene_shift_x_m,
+            False, scene.scene_shift_x_m,
         ))
         self._profile_add("draw_scene.screen_overlap", profile_stage)
         self._front_vehicle_distance_m = min(
@@ -2115,14 +2112,6 @@ class ClusterUiRenderer:
     def _draw_vehicle(self, vehicle: VehicleBox) -> None:
         self._record_vehicle_draw(vehicle, time.monotonic())
         source_marker = vehicle.source.startswith("modelV2") or vehicle.source in ("radarState", "radarPoint")
-        use_model = (
-            self._vehicle_model is not None
-            and not source_marker
-            and (not vehicle.source or vehicle.primary or vehicle.cut_in)
-        )
-        if use_model:
-            self._draw_vehicle_model(vehicle)
-            return
         if vehicle.source and (source_marker or (not vehicle.primary and not vehicle.cut_in)):
             self._draw_vehicle_marker(vehicle)
             return
