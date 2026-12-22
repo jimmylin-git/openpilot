@@ -164,13 +164,16 @@ def test_display_mode_waits_for_two_continuous_onroad_seconds_once(mode):
     state.ignition = False
     screen._interaction_time = 0
     screen._update_wakefulness()
-    assert screen.awake
+    assert screen.awake == (mode not in (5, 6))
     assert not screen._display_mode_ready
-    assert callbacks == []
+    assert callbacks == ([] if mode not in (5, 6) else ["timeout"])
 
     clock.now = 200
     state.started = state.ignition = True
     screen._update_wakefulness()
+    if mode in (5, 6):
+      assert not screen.awake
+      return
     clock.now = 201.99
     screen._update_wakefulness()
     assert screen.awake

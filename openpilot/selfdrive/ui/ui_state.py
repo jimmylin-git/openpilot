@@ -471,7 +471,8 @@ class Device:
     return ignition
 
   def _update_wakefulness(self):
-    if not self._display_mode_ready:
+    tr_mode = ui_state.dp_ui_display_mode if ui_state.dp_ui_display_mode in (5, 6) else None
+    if not self._display_mode_ready and tr_mode is None:
       now = time.monotonic()
       if not ui_state.started:
         self._first_onroad_time = None
@@ -484,7 +485,6 @@ class Device:
         self._set_awake(True)
         return
 
-    tr_mode = ui_state.dp_ui_display_mode if ui_state.dp_ui_display_mode in (5, 6) else None
     if tr_mode != self._tr_display_mode:
       self._tr_touch_active = False
       self._tr_display_mode = tr_mode
