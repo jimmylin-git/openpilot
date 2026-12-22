@@ -76,7 +76,6 @@ ORBITRON_BLACK_FONT_PATH = CLUSTER_FONT_DIR / "OrbitronBlack.ttf"
 # font size to compensate (measured from the glyph bbox vs. em-box center
 # across a range of sizes with this font, consistently ~0.11).
 TEXT_VERTICAL_CENTER_OFFSET_RATIO = 0.11
-VEHICLE_MODEL_PATH = CLUSTER_ASSETS_DIR / "models" / "car" / "cybertruck_cluster.obj"
 LFA_ICON_PATH = CLUSTER_ASSETS_DIR / "wheel.png"
 LFA_CRITICAL_ICON_PATH = CLUSTER_ASSETS_DIR / "wheel_critical.png"
 FOLLOW_GAP_LANE_ICON_PATH = CLUSTER_ASSETS_DIR / "FCD_Lane.png"
@@ -226,21 +225,6 @@ WORLD_LABEL_TEXTURE_PADDING_PX = 4
 # (not scaled by actual speed, per user request for a simple two-state feel).
 GROUND_GRID_SCROLL_SPEED_MPS = 1.2
 GROUND_GRID_MOVING_THRESHOLD_KPH = 1.0
-VEHICLE_MATERIAL_COLORS: dict[str, tuple[int, int, int, int]] = {
-    "body": (156, 166, 172, 255),
-    "wheel": (18, 20, 22, 255),
-    "besi_roda": (36, 38, 42, 255),
-    "light": (184, 222, 255, 255),
-    "stop_light": (226, 34, 28, 255),
-    "riting": (255, 146, 20, 255),
-    "Material": (136, 142, 148, 255),
-    "Material.002": (68, 72, 78, 255),
-    "Material.003": (18, 20, 22, 255),
-    "Material.004": (18, 20, 22, 255),
-    "Material.005": (18, 20, 22, 255),
-    "Material.006": (18, 20, 22, 255),
-}
-DEFAULT_VEHICLE_MATERIAL_COLOR = (142, 150, 156, 255)
 NV12_PACK_VERTEX_SHADER = """
 attribute vec3 vertexPosition;
 attribute vec2 vertexTexCoord;
@@ -665,8 +649,6 @@ class ClusterUiRenderer:
         self._nv12_dmabuf_pool_disabled = False
         self._nv12_pack_shader = None
         self._nv12_pack_shader_locations: dict[str, int] = {}
-        self._vehicle_model = None
-        self._vehicle_model_load_attempted = False
         self._lfa_texture = None
         self._lfa_critical_texture = None
         self._acc_status_texture = None
@@ -883,10 +865,6 @@ class ClusterUiRenderer:
             rl.unload_font(self._font)
         self._font = None
         self._owns_font = False
-        if self._vehicle_model is not None:
-            rl.unload_model(self._vehicle_model)
-            self._vehicle_model = None
-        self._vehicle_model_load_attempted = False
         self._route_video_size = None
         self._route_video_frame_id = None
         rl.close_window()
@@ -1672,30 +1650,6 @@ class ClusterUiRenderer:
             JETBRAINS_MONO_FONT_PATH,
         ]
 
-    def _load_vehicle_model(self) -> None:
-        if self._vehicle_model_load_attempted:
-            return
-        self._vehicle_model_load_attempted = True
-        if not VEHICLE_MODEL_PATH.exists():
-            return
-        try:
-            profile_stage = self._profile_start()
-            mesh = self._load_obj_mesh(VEHICLE_MODEL_PATH)
-            self._profile_add("vehicle_model.parse_obj", profile_stage)
-            profile_stage = self._profile_start()
-            rl.upload_mesh(rl.ffi.addressof(mesh), False)
-            self._profile_add("vehicle_model.upload_mesh", profile_stage)
-            profile_stage = self._profile_start()
-            model = rl.load_model_from_mesh(mesh)
-            self._profile_add("vehicle_model.load_from_mesh", profile_stage)
-            if not rl.is_model_valid(model):
-                rl.unload_model(model)
-                return
-            self._vehicle_model = model
-        except Exception as exc:
-            print(f"Cybertruck vehicle model load failed: {exc}")
-            self._vehicle_model = None
-
     def _load_drive_status_textures(self) -> None:
         if self._acc_status_texture is None:
             self._acc_status_texture = self._load_icon_texture(ACC_STATUS_ICON_PATH, "ACC status")
@@ -1733,90 +1687,6 @@ class ClusterUiRenderer:
         except Exception as exc:
             print(f"{label} icon load failed: {exc}")
             return None
-
-    def _load_obj_mesh(self, path: Path):
-        vertices: list[tuple[float, float, float]] = []
-        normals: list[tuple[float, float, float]] = []
-        mesh_vertices: list[float] = []
-        mesh_normals: list[float] = []
-        mesh_colors: list[int] = []
-        material_color = DEFAULT_VEHICLE_MATERIAL_COLOR
-
-        def resolve_index(index_text: str, count: int) -> int:
-            index = int(index_text)
-            if index < 0:
-                index = count + index + 1
-            return index - 1
-
-        def parse_face_token(token: str) -> tuple[int, int | None]:
-            parts = token.split("/")
-            vertex_index = resolve_index(parts[0], len(vertices))
-            normal_index = None
-            if len(parts) >= 3 and parts[2]:
-                normal_index = resolve_index(parts[2], len(normals))
-            return vertex_index, normal_index
-
-        def face_normal(points: tuple[tuple[float, float, float], ...]) -> tuple[float, float, float]:
-            ax, ay, az = points[0]
-            bx, by, bz = points[1]
-            cx, cy, cz = points[2]
-            ux, uy, uz = bx - ax, by - ay, bz - az
-            vx, vy, vz = cx - ax, cy - ay, cz - az
-            nx = uy * vz - uz * vy
-            ny = uz * vx - ux * vz
-            nz = ux * vy - uy * vx
-            length = math.sqrt(nx * nx + ny * ny + nz * nz)
-            if length <= 0.000001:
-                return 0.0, 0.0, 1.0
-            return nx / length, ny / length, nz / length
-
-        for raw in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-            parts = raw.split()
-            if not parts or parts[0].startswith("#"):
-                continue
-            tag = parts[0]
-            if tag == "v" and len(parts) >= 4:
-                vertices.append((float(parts[1]), float(parts[2]), float(parts[3])))
-            elif tag == "vn" and len(parts) >= 4:
-                normals.append((float(parts[1]), float(parts[2]), float(parts[3])))
-            elif tag == "usemtl" and len(parts) >= 2:
-                material_color = VEHICLE_MATERIAL_COLORS.get(parts[1], DEFAULT_VEHICLE_MATERIAL_COLOR)
-            elif tag == "f" and len(parts) >= 4:
-                face = [parse_face_token(token) for token in parts[1:]]
-                for index in range(1, len(face) - 1):
-                    triangle = (face[0], face[index], face[index + 1])
-                    points = tuple(vertices[vertex_index] for vertex_index, _ in triangle)
-                    fallback_normal = face_normal(points)
-                    for vertex_index, normal_index in triangle:
-                        vertex = vertices[vertex_index]
-                        normal = normals[normal_index] if normal_index is not None else fallback_normal
-                        mesh_vertices.extend(vertex)
-                        mesh_normals.extend(normal)
-                        mesh_colors.extend(material_color)
-
-        vertex_count = len(mesh_vertices) // 3
-        if vertex_count < 3 or vertex_count % 3 != 0:
-            raise RuntimeError(f"invalid vehicle mesh vertex count: {vertex_count}")
-
-        mesh = rl.Mesh()
-        mesh.vertexCount = vertex_count
-        mesh.triangleCount = vertex_count // 3
-        mesh.vertices = self._alloc_float_array(mesh_vertices)
-        mesh.normals = self._alloc_float_array(mesh_normals)
-        mesh.colors = self._alloc_uchar_array(mesh_colors)
-        return mesh
-
-    def _alloc_float_array(self, values: list[float]):
-        data = rl.ffi.cast("float *", rl.mem_alloc(len(values) * rl.ffi.sizeof("float")))
-        for index, value in enumerate(values):
-            data[index] = value
-        return data
-
-    def _alloc_uchar_array(self, values: list[int]):
-        data = rl.ffi.cast("unsigned char *", rl.mem_alloc(len(values) * rl.ffi.sizeof("unsigned char")))
-        for index, value in enumerate(values):
-            data[index] = int(value)
-        return data
 
     def _draw_scene(self, scene: ClusterScene, state: ClusterUiState) -> None:
         fovy_deg = scene.camera.fovy_deg
@@ -2246,25 +2116,6 @@ class ClusterUiRenderer:
         self._profile_add_elapsed("draw_scene.radar_labels.project", project_ms)
         self._profile_add_elapsed("draw_scene.radar_labels.layout", layout_ms)
         self._profile_add_elapsed("draw_scene.radar_labels.text", text_ms)
-
-    def _draw_vehicle_model(self, vehicle: VehicleBox) -> None:
-        if self._vehicle_model is None:
-            return
-        yaw_deg = math.degrees(math.atan2(-vehicle.forward_x, vehicle.forward_y))
-        position = rl.Vector3(vehicle.center.x, vehicle.center.y, 0.035)
-        rotation_axis = rl.Vector3(0.0, 0.0, 1.0)
-        scale = rl.Vector3(vehicle.width_m, vehicle.length_m, vehicle.height_m)
-        try:
-            rl.rl_disable_backface_culling()
-            alpha = int(92 + 163 * clamp(vehicle.confidence, 0.0, 1.0))
-            tint = (
-                rl_color(vehicle.body_color)
-                if vehicle.primary or vehicle.source == "radarPoint"
-                else rl_color(WHITE, alpha)
-            )
-            rl.draw_model_ex(self._vehicle_model, position, rotation_axis, yaw_deg, scale, tint)
-        finally:
-            rl.rl_enable_backface_culling()
 
     def _draw_vehicle_badges(
         self,
