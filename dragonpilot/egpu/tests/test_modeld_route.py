@@ -11,6 +11,8 @@ def test_modeld_accepts_external_egpu_loader_without_stock_model():
   assert [arg.arg for arg in main.args.args] == ["demo", "egpu_loader"]
   source = ast.unparse(main)
   assert "EGPU = egpu_loader is not None" in source
+  assert "CHESTNUT = EGPU" in source
+  assert "cable_connected() and not usb_host_connected()" not in source
   assert "model = egpu_loader(cam_w, cam_h)" in source
   assert "if EGPU or not model.chestnut:" in source
   assert "model.get_action(" in source
