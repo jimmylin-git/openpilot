@@ -81,3 +81,10 @@ def test_catalog_refresh_does_not_resolve_every_model_pointer():
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "fetch_catalog")
   calls = [ast.unparse(node.func) for node in ast.walk(method) if isinstance(node, ast.Call)]
   assert "fetch_pointer" not in calls
+
+
+def test_manager_uses_device_state_instead_of_removed_is_onroad_param():
+  source = (ROOT / "dragonpilot/egpu/manager.py").read_text(encoding="utf-8")
+  assert 'messaging.SubMaster(["modelV2", "deviceState"])' in source
+  assert 'self.sm["deviceState"].started' in source
+  assert 'get_bool("IsOnroad")' not in source

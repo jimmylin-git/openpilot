@@ -60,7 +60,7 @@ class EgpuModelManager:
     self._rom_logged = False
     self._auto_next = 0.0
     self.compile_python = sys.executable
-    self.sm = messaging.SubMaster(["modelV2"])
+    self.sm = messaging.SubMaster(["modelV2", "deviceState"])
     self._model_wait_started: float | None = None
     self._last_model_output: float | None = None
 
@@ -140,7 +140,7 @@ class EgpuModelManager:
   # ------------------------------------------------------------------ pipeline
   def _interrupted(self) -> bool:
     # removing the ref cancels (UI); going onroad aborts so the drive gets the eGPU, CPU and IO
-    return self.params.get(P_DOWNLOAD_REF) != self._ref or self.params.get_bool("IsOnroad")
+    return self.params.get(P_DOWNLOAD_REF) != self._ref or bool(self.sm["deviceState"].started)
 
   def _check(self) -> None:
     if self._interrupted():
@@ -353,6 +353,7 @@ class EgpuModelManager:
 
   # ------------------------------------------------------------------ loop
   def tick(self) -> None:
+    self.sm.update(0)
     present = egpu_present()
     if present != self.params.get_bool(P_PRESENT):
       self.params.put_bool(P_PRESENT, present)
@@ -365,7 +366,7 @@ class EgpuModelManager:
       # from now on jetlinkd is not started beside the eGPU switch (jetlink_adapter.should_run)
       self.params.put_bool(P_SEEN, True)
 
-    if self.params.get_bool("IsOnroad"):
+    if self.sm["deviceState"].started:
       if not present and (self.params.get_bool(P_LOADING) or self.params.get_bool(P_RUNNING)) and not self.params.get_bool(P_FAILED):
         cloudlog.error("egpu: USB disappeared while the big model was loading/running; failing this drive for stock fallback")
         self.params.put_bool(P_FAILED, True, block=True)
