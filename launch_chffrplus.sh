@@ -73,7 +73,16 @@ function launch {
   #    that completed successfully and synced to disk.
 
   if [ -f "${DIR}/.overlay_init" ]; then
-    find "${DIR}/.git" -newer "${DIR}/.overlay_init" | grep -q '.' 2> /dev/null
+    # Check only metadata that represents a local checkout/commit/config change.
+    # Comparing the whole .git tree also catches volatile FETCH_HEAD, remote ref,
+    # lock, and directory mtimes written by updater/cluster Git status and makes
+    # finalized updates impossible to install.
+    { [ -f "${DIR}/.git/HEAD" ] && [ "${DIR}/.git/HEAD" -nt "${DIR}/.overlay_init" ] ; } \
+      || { [ -f "${DIR}/.git/index" ] && [ "${DIR}/.git/index" -nt "${DIR}/.overlay_init" ] ; } \
+      || { [ -f "${DIR}/.git/config" ] && [ "${DIR}/.git/config" -nt "${DIR}/.overlay_init" ] ; } \
+      || { [ -f "${DIR}/.git/packed-refs" ] && [ "${DIR}/.git/packed-refs" -nt "${DIR}/.overlay_init" ] ; } \
+      || find "${DIR}/.git/refs/heads" -type f -newer "${DIR}/.overlay_init" -print -quit 2>/dev/null | grep -q '.' \
+      || find "${DIR}/.git/refs" -maxdepth 1 -type f -newer "${DIR}/.overlay_init" -print -quit 2>/dev/null | grep -q '.'
     if [ $? -eq 0 ]; then
       echo "${DIR} has been modified, skipping overlay update installation"
     else
