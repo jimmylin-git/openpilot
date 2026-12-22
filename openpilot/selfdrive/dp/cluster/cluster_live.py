@@ -16,6 +16,7 @@ from cluster_config import (
     SHOW_PLOT_MODE_PARAM,
     read_float_param,
     read_int_param,
+    read_param_value,
     vehicle_diagnostic_log_enabled,
 )
 from cluster_models import (
@@ -307,7 +308,7 @@ class OpenpilotLiveSource:
         profile_stage = self._profile_start()
         experimental_mode = self.parser.experimental_mode
         if self.params is not None:
-            experimental_mode = self.params.get_bool("ExperimentalMode")
+            experimental_mode = bool(read_param_value(self.params, "ExperimentalMode"))
         state = replace(self._standby_state, experimental_mode=experimental_mode)
         self._profile_add("source.live.standby_state", profile_stage)
 

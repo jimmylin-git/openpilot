@@ -51,10 +51,6 @@ def cluster_cmd(product_id: int) -> list[str]:
         hex(product_id),
         "--fps",
         cluster_fps(),
-        "--usb-codec",
-        "h264",
-        "--usb-h264-backend",
-        "auto",
         "--theme",
         "auto",
     ]

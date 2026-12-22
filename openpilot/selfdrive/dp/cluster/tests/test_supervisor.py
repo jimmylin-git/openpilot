@@ -86,8 +86,10 @@ def test_selected_model_command(mode, product_id):
     assert cluster_config.CLUSTER_DISPLAY_PRODUCT_IDS[mode] == product_id
     command = supervisor.cluster_cmd(product_id)
     for option, expected in (("--input", "live"), ("--output", "usb"),
-                             ("--usb-product-id", hex(product_id)), ("--usb-codec", "h264")):
+                             ("--usb-product-id", hex(product_id))):
         assert command[command.index(option) + 1] == expected
+    assert "--usb-codec" not in command
+    assert "--usb-h264-backend" not in command
     assert "--width" not in command
     assert "--height" not in command
 
