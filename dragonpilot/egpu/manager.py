@@ -110,16 +110,13 @@ class EgpuModelManager:
     model's ONNX pointer into JetlinkModelPointers (the Jetlink panel's refresh does the same)"""
     from jetlink.registry.catalog import fetch_catalogs
     catalog = fetch_catalogs()
-    pointers = catalog.pop("pointers", {}) if isinstance(catalog.get("pointers"), dict) else {}
-    for bundle in catalog.get("bundles", []):
-      if not isinstance(bundle, dict) or bundle.get("ref") in pointers:
-        continue
-      try:
-        from jetlink.registry.lfs import fetch_pointer
-        pointer = fetch_pointer(bundle["ref"])
-        pointers[bundle["ref"]] = {"oid": pointer.oid, "size": pointer.size}
-      except Exception as e:
-        cloudlog.warning(f"egpu: pointer for {bundle.get('short_name', bundle['ref'][:8])} unavailable: {e}")
+    # Keep catalog refresh responsive. Resolving every ONNX pointer here is a
+    # serial network operation and one stale model blocks the whole list for
+    # minutes. Resolve and cache a pointer only when that model is downloaded.
+    pointers = params.get(P_POINTERS)
+    pointers = dict(pointers) if isinstance(pointers, dict) else {}
+    supplied = catalog.pop("pointers", {}) if isinstance(catalog.get("pointers"), dict) else {}
+    pointers.update(supplied)
     params.put(JETLINK_CATALOG_PARAM, {**catalog, "pointers": pointers}, block=True)
     params.put(P_POINTERS, pointers, block=True)
     return len(catalog.get("bundles", []))

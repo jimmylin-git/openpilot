@@ -75,12 +75,9 @@ def test_lists_and_selects_specific_cached_model(tmp_path):
   assert ns["bundle_for_sha256"]("missing", root=tmp_path) is None
 
 
-def test_catalog_keeps_available_pointers_when_one_model_is_stale():
+def test_catalog_refresh_does_not_resolve_every_model_pointer():
   tree = ast.parse((ROOT / "dragonpilot/egpu/manager.py").read_text(encoding="utf-8"))
   method = next(node for node in ast.walk(tree)
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "fetch_catalog")
-  pointer_call = next(node for node in ast.walk(method)
-                      if isinstance(node, ast.Call) and ast.unparse(node.func) == "fetch_pointer")
-  guarded = any(pointer_call in ast.walk(node) for node in ast.walk(method)
-                if isinstance(node, ast.Try))
-  assert guarded
+  calls = [ast.unparse(node.func) for node in ast.walk(method) if isinstance(node, ast.Call)]
+  assert "fetch_pointer" not in calls
