@@ -160,19 +160,27 @@ class GitBranchStatusProvider:
         return None
 
     def _behind_count(self, remote_name: str, remote_branch: str) -> int | None:
-        tracking_ref = f"refs/remotes/{remote_name}/{remote_branch}"
-        fetch_result = self._git(
-            "fetch",
-            "--quiet",
-            "--prune",
+        remote_result = self._git(
+            "ls-remote",
+            "--exit-code",
+            "--heads",
             remote_name,
-            f"+refs/heads/{remote_branch}:{tracking_ref}",
+            remote_branch,
             timeout_s=self.command_timeout_s,
         )
-        if fetch_result.returncode != 0:
+        if remote_result.returncode != 0:
             return None
-
-        result = self._git("rev-list", "--count", f"HEAD..{tracking_ref}", timeout_s=1.0)
+        fields = remote_result.stdout.split()
+        if not fields:
+            return None
+        remote_commit = fields[0]
+        if len(remote_commit) != 40:
+            return None
+        local_result = self._git("cat-file", "-e", f"{remote_commit}^{{commit}}", timeout_s=1.0)
+        if local_result.returncode != 0:
+            head_result = self._git("rev-parse", "HEAD", timeout_s=1.0)
+            return 1 if head_result.returncode == 0 and head_result.stdout.strip() != remote_commit else 0
+        result = self._git("rev-list", "--count", f"HEAD..{remote_commit}", timeout_s=1.0)
         if result.returncode != 0:
             return None
         try:

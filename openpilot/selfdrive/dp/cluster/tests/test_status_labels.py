@@ -57,6 +57,20 @@ def renderer_methods():
     return namespace
 
 
+class GitStatusReadOnlyTests(unittest.TestCase):
+    def test_git_status_never_fetches_into_live_repository(self):
+        path = CLUSTER_DIR / "cluster_git_status.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        behind = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "_behind_count"
+        )
+        source = ast.unparse(behind)
+        self.assertIn("ls-remote", source)
+        self.assertNotIn('"fetch"', source)
+        self.assertNotIn("'fetch'", source)
+
+
 class ModelNameTests(unittest.TestCase):
     def setUp(self):
         self.sampler = SystemStatsSampler()
