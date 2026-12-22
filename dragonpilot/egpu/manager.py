@@ -114,9 +114,12 @@ class EgpuModelManager:
     for bundle in catalog.get("bundles", []):
       if not isinstance(bundle, dict) or bundle.get("ref") in pointers:
         continue
-      from jetlink.registry.lfs import fetch_pointer
-      pointer = fetch_pointer(bundle["ref"])
-      pointers[bundle["ref"]] = {"oid": pointer.oid, "size": pointer.size}
+      try:
+        from jetlink.registry.lfs import fetch_pointer
+        pointer = fetch_pointer(bundle["ref"])
+        pointers[bundle["ref"]] = {"oid": pointer.oid, "size": pointer.size}
+      except Exception as e:
+        cloudlog.warning(f"egpu: pointer for {bundle.get('short_name', bundle['ref'][:8])} unavailable: {e}")
     params.put(JETLINK_CATALOG_PARAM, {**catalog, "pointers": pointers}, block=True)
     params.put(P_POINTERS, pointers, block=True)
     return len(catalog.get("bundles", []))
