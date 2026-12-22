@@ -476,4 +476,3 @@ def test_panda_tici_reconnect_is_bounded():
     mod.time.sleep = orig_sleep
 
   assert calls == 150
-
