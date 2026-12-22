@@ -1,4 +1,5 @@
 import ast
+from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -82,6 +83,43 @@ def test_render_yields_after_frame_commit():
     node for node in ast.walk(ui_tree)
     if isinstance(node, ast.If) and ast.unparse(node.test) == "should_render")
   assert notify in ast.walk(rendered)
+
+
+def test_non_chestnut_usb_cable_does_not_imply_egpu():
+  root = Path(__file__).resolve().parents[5]
+  tree = ast.parse((root / "openpilot/selfdrive/ui/ui_state.py").read_text(encoding="utf-8"))
+  ui = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "UIState")
+  method = next(node for node in ui.body if isinstance(node, ast.FunctionDef) and node.name == "_update_status")
+  namespace = {
+    "UIStatus": SimpleNamespace(DISENGAGED="disengaged"),
+    "time": SimpleNamespace(monotonic=lambda: 10.0),
+  }
+  exec(compile(ast.fix_missing_locations(ast.Module(body=[method], type_ignores=[])),
+               "<chestnut transition>", "exec"), namespace)
+  class FakeSM:
+    frame = 4
+    updated = defaultdict(bool)
+
+    def __getitem__(self, key):
+      assert key == "deviceState"
+      return SimpleNamespace(chestnutPresent=False)
+
+  state = SimpleNamespace(
+    started=True,
+    _started_prev=False,
+    _started_frame=0,
+    started_time=0.0,
+    sm=FakeSM(),
+    chestnut_present=True,
+    chestnut_compiled=True,
+    usb_connected=True,
+  )
+  state.engaged = False
+  state._engaged_prev = False
+  state._engaged_transition_callbacks = []
+  state._offroad_transition_callbacks = []
+  namespace["_update_status"](state)
+  assert state.chestnut_present is False
 
 
 @pytest.mark.parametrize("mode", [5, 6])
