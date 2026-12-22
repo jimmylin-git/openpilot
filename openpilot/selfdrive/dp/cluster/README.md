@@ -399,8 +399,13 @@ range `1..99`, default `10`.
 Explicit `CLUSTER_REALTIME`, `CLUSTER_REALTIME_CORES`, or
 `CLUSTER_REALTIME_PRIORITY` environment values still win.
 The manager launches `cluster_autorun` as the single live entry point. The
-supervisor passes `--input live` with 20 FPS, H264 automatic encoder selection
-and automatic theme. The
+supervisor passes `--input live` with 20 FPS, JPEG output and automatic theme.
+On AGNOS it extracts the SHA-256-checked dpegpu `raylib 6.0.0.0` wheel into
+`/data/cluster_raylib` and prepends that path only for the cluster child. This
+keeps the GPU offscreen render path that dpegpu used; openpilot 1.0's UI remains
+on its separate `raylib_nb 6.0.0.2` package. In particular, cluster rendering
+does not use the 1.0 screen framebuffer and does not swap or light the main
+display. The
 `ClusterHudLiveFps`, `ClusterHudEncoder`, `ClusterHudTheme`, and
 `ClusterHudBrightness` names are currently read-only integration points unless
 another component writes those Params; they are not settings UI by themselves.
@@ -863,7 +868,8 @@ USB frame upload runs in no-ACK mode by default because some TURZX panels accept
 image data but never return a frame-upload response. Use `--usb-wait-frame-ack`
 only when testing a panel/driver combination known to reply after each frame.
 
-Manager autorun targets H264 at 20 FPS, trying the native encoder first and
+Manager autorun targets JPEG at 20 FPS on live AGNOS runs. H264 remains available
+as an explicit/manual encoder selection, trying the native encoder first and
 falling back to ffmpeg when the native bridge or V4L2 encoder is unavailable.
 Automatic bitrate at 20 FPS targets 4.68 Mbps (about 0.585 MB/s before transport
 overhead); higher diagnostic rates retain the 7 Mbps target cap.

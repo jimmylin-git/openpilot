@@ -4,6 +4,7 @@ from contextlib import nullcontext
 import errno
 import importlib.util
 import io
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -97,6 +98,23 @@ def test_selected_model_command(mode, product_id):
 def test_unknown_model_command_rejected():
     with pytest.raises(ValueError, match="Unsupported cluster USB product ID"):
         supervisor.cluster_cmd(0x0088)
+
+
+def test_dpegpu_raylib_wheel_and_cache_are_isolated(monkeypatch, tmp_path):
+    wheel = tmp_path / "raylib.whl"
+    wheel.write_bytes(b"raylib")
+    cache = tmp_path / "cache"
+    monkeypatch.setattr(supervisor, "RAYLIB_WHEEL", wheel)
+    monkeypatch.setattr(supervisor, "RAYLIB_CACHE", cache)
+    monkeypatch.setattr(supervisor, "DPEGPU_RAYLIB_SHA256", "bad")
+    monkeypatch.setattr(supervisor.Path, "exists", lambda self: self == supervisor.Path("/AGNOS"))
+
+    with pytest.raises(RuntimeError, match="hash mismatch"):
+        supervisor.prepare_dpegpu_raylib()
+
+    monkeypatch.setenv("PYTHONPATH", "/data/openpilot")
+    monkeypatch.setattr(supervisor, "prepare_dpegpu_raylib", lambda: cache)
+    assert supervisor.cluster_env()["PYTHONPATH"] == f"{cache}{os.pathsep}/data/openpilot"
 
 
 @pytest.mark.parametrize("product_id", [0x0092, 0x0123])

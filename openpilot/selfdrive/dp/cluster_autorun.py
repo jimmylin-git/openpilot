@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import hashlib
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 
 from openpilot.selfdrive.dp.cluster.cluster_config import CLUSTER_DISPLAY_MODE_PARAM, CLUSTER_DISPLAY_PRODUCT_IDS
@@ -24,11 +27,47 @@ RESTART_DELAY_S = 5.0
 DEFAULT_FPS = "20"
 STARTUP_TIMEOUT_S = 90.0
 HEARTBEAT_TIMEOUT_S = 30.0
+DPEGPU_RAYLIB_SHA256 = "7c6b2d4a016fdfb232559d2b505032e32f94dbe3813a48080b6d81c5b42ffa13"
+RAYLIB_WHEEL = CLUSTER_DIR / ".vendor" / "raylib_wheel" / "raylib-6.0.0.0-py3-none-any.whl"
+RAYLIB_CACHE = Path("/data/cluster_raylib/6.0.0.0")
+
+
+def prepare_dpegpu_raylib() -> Path | None:
+    if not Path("/AGNOS").exists() or not RAYLIB_WHEEL.is_file():
+        return None
+    wheel_hash = hashlib.sha256(RAYLIB_WHEEL.read_bytes()).hexdigest()
+    if wheel_hash != DPEGPU_RAYLIB_SHA256:
+        raise RuntimeError(f"dpegpu raylib wheel hash mismatch: {wheel_hash}")
+
+    marker = RAYLIB_CACHE / ".complete"
+    if marker.is_file() and marker.read_text(encoding="ascii") == wheel_hash:
+        return RAYLIB_CACHE
+
+    RAYLIB_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    temp_dir = Path(tempfile.mkdtemp(prefix=".raylib-", dir=RAYLIB_CACHE.parent))
+    try:
+        with zipfile.ZipFile(RAYLIB_WHEEL) as wheel:
+            for member in wheel.infolist():
+                destination = (temp_dir / member.filename).resolve()
+                if temp_dir.resolve() not in destination.parents:
+                    raise RuntimeError(f"invalid raylib wheel member: {member.filename}")
+            wheel.extractall(temp_dir)
+        (temp_dir / ".complete").write_text(wheel_hash, encoding="ascii")
+        shutil.rmtree(RAYLIB_CACHE, ignore_errors=True)
+        temp_dir.replace(RAYLIB_CACHE)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+    return RAYLIB_CACHE
 
 
 def cluster_env() -> dict[str, str]:
     env = os.environ.copy()
     env["RAYLIB_BACKEND"] = RAYLIB_BACKEND
+    raylib_path = prepare_dpegpu_raylib()
+    if raylib_path is not None:
+        env["PYTHONPATH"] = os.pathsep.join(
+            path for path in (str(raylib_path), env.get("PYTHONPATH", "")) if path
+        )
     return env
 
 
