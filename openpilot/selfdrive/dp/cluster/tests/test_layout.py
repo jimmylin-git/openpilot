@@ -151,6 +151,9 @@ def region_method(matrix):
     constants = [node for node in TREE.body if isinstance(node, ast.Assign)
                  and isinstance(node.targets[0], ast.Name)
                  and node.targets[0].id in ("SPEED_VALUE_CENTER_X", "SPEED_VALUE_CENTER_Y", "GEAR_STATUS_CENTER_X", "GEAR_STATUS_CENTER_Y",
+                                            "CHESTNUT_GEAR_ICON_X", "CHESTNUT_GEAR_ICON_Y",
+                                            "COMPACT_MODEL_CENTER_X", "COMPACT_MODEL_CENTER_Y",
+                                            "LARGE_MODEL_CENTER_X", "LARGE_MODEL_CENTER_Y",
                                            "COMPACT_TOP_STATUS_SCALE", "COMPACT_TOP_STATUS_Y",
                                            "LARGE_TOP_STATUS_SCALE", "LARGE_TOP_STATUS_Y", "LARGE_LFA_OFF_SCALE")]
     method = next(node for node in RENDERER.body if isinstance(node, ast.FunctionDef) and node.name == "_panel_region")
@@ -165,6 +168,7 @@ def region_method(matrix):
 @pytest.mark.parametrize("region,source,target,scale", [
     ("speed", (255, 350), (220, 240), 0.9),
     ("gear", (1615, 350), (1660, 240), 0.62),
+    ("model", (1687, 468), (1845, 390), 0.62),
     ("status", (960, 0), (960, 16), 0.7),
     ("top_status", (960, 0), (960, -14), 0.91),
     ("lfa", (960, 0), (960, -14), 0.91),
@@ -183,6 +187,7 @@ def test_compact_native_centers_and_undistorted_sizes(region, source, target, sc
 @pytest.mark.parametrize("region,source,target,scale", [
     ("speed", (255, 350), (225, 360), .9),
     ("gear", (1615, 350), (1675, 360), .82),
+    ("model", (1687, 468), (1845, 640), .82),
     ("status", (960, 0), (960, 0), .85),
     ("top_status", (960, 94), (960, 98.6), 1.17),
     ("lfa", (960, 94), (960, 98.6), 1.17),
@@ -258,7 +263,7 @@ def test_compact_top_row_moves_thirty_pixels_without_moving_other_status():
                     calls.setdefault(call.func.attr, set()).update(regions)
     for name in ("_draw_turn_signal", "_draw_acc_status_icon", "_draw_follow_gap_lane_icon",
                  "_draw_chestnut_icon", "_draw_model_label"):
-        assert calls[name] == ({"gear"} if name in ("_draw_chestnut_icon", "_draw_model_label") else {"top_status"})
+        assert calls[name] == ({"model"} if name in ("_draw_chestnut_icon", "_draw_model_label") else {"top_status"})
     assert calls["_draw_lfa_status_icon"] == {"lfa"}
 
 

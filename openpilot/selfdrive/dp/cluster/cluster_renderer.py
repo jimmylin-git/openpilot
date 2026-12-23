@@ -157,6 +157,10 @@ CHESTNUT_GEAR_ICON_X = GEAR_STATUS_CENTER_X + 72.0
 CHESTNUT_GEAR_ICON_Y = GEAR_STATUS_CENTER_Y + 118.0
 CHESTNUT_GEAR_ICON_SIZE = 22.0 * DRIVE_STATUS_SCALE
 CHESTNUT_GEAR_LABEL_Y = CHESTNUT_GEAR_ICON_Y + 30.0
+COMPACT_MODEL_CENTER_X = 1845.0
+COMPACT_MODEL_CENTER_Y = 390.0
+LARGE_MODEL_CENTER_X = 1845.0
+LARGE_MODEL_CENTER_Y = 640.0
 COMPACT_TOP_STATUS_SCALE = 0.7 * 1.3
 COMPACT_TOP_STATUS_Y = -14.0
 LARGE_TOP_STATUS_SCALE = 0.9 * 1.3
@@ -1048,6 +1052,8 @@ class ClusterUiRenderer:
             center_x, center_y, scale, origin_x, origin_y = {
                 "speed": (225.0, 360.0, 0.9, SPEED_VALUE_CENTER_X, SPEED_VALUE_CENTER_Y),
                 "gear": (1675.0, 360.0, 0.82, GEAR_STATUS_CENTER_X, GEAR_STATUS_CENTER_Y),
+                "model": (LARGE_MODEL_CENTER_X, LARGE_MODEL_CENTER_Y, 0.82,
+                          CHESTNUT_GEAR_ICON_X, CHESTNUT_GEAR_ICON_Y),
                 "status": (960.0, 0.0, 0.85, 960.0, 0.0),
                 "top_status": (960.0, LARGE_TOP_STATUS_Y, LARGE_TOP_STATUS_SCALE, 960.0, 0.0),
                 "lfa": (960.0, 14.0 + (LARGE_TOP_STATUS_Y - 14.0) * lfa_progress,
@@ -1069,6 +1075,8 @@ class ClusterUiRenderer:
         center_x, center_y, scale, origin_x, origin_y = {
             "speed": (220.0, 240.0, 0.9, SPEED_VALUE_CENTER_X, SPEED_VALUE_CENTER_Y),
             "gear": (1660.0, 240.0, 0.62, GEAR_STATUS_CENTER_X, GEAR_STATUS_CENTER_Y),
+            "model": (COMPACT_MODEL_CENTER_X, COMPACT_MODEL_CENTER_Y, 0.62,
+                      CHESTNUT_GEAR_ICON_X, CHESTNUT_GEAR_ICON_Y),
             "status": (960.0, 16.0, 0.7, 960.0, 0.0),
             "top_status": (960.0, COMPACT_TOP_STATUS_Y, COMPACT_TOP_STATUS_SCALE, 960.0, 0.0),
             "lfa": (960.0, COMPACT_TOP_STATUS_Y + 50.0 * (1.0 - lfa_progress),
@@ -2673,7 +2681,7 @@ class ClusterUiRenderer:
                 theme.text,
                 anchor="center",
             )
-        with self._panel_region("gear"):
+        with self._panel_region("model"):
             self._draw_chestnut_icon(stats.chestnut_state)
             self._draw_model_label(stats.model_name)
 
@@ -2711,8 +2719,12 @@ class ClusterUiRenderer:
         sx, sy = self.width / DESIGN_WIDTH, self.height / DESIGN_HEIGHT
         # Scissor coordinates are framebuffer pixels, not transformed HUD coordinates.
         scale = 0.62 if self._compact_panel else 0.82
-        region_center_x, region_center_y = (1660.0, 240.0) if self._compact_panel else (1675.0, 360.0)
-        origin_x, origin_y = GEAR_STATUS_CENTER_X, GEAR_STATUS_CENTER_Y
+        region_center_x, region_center_y = (
+            (COMPACT_MODEL_CENTER_X, COMPACT_MODEL_CENTER_Y)
+            if self._compact_panel
+            else (LARGE_MODEL_CENTER_X, LARGE_MODEL_CENTER_Y)
+        )
+        origin_x, origin_y = CHESTNUT_GEAR_ICON_X, CHESTNUT_GEAR_ICON_Y
         left = region_center_x + (left - origin_x) * scale
         right = region_center_x + (right - origin_x) * scale
         top = region_center_y + (top - origin_y) * scale
@@ -3231,7 +3243,7 @@ class ClusterUiRenderer:
             distance_text = f"{distance_m:.0f} m" if distance_m is not None else "na."
         self._draw_text(
             distance_text,
-            lfa_center_x + 105.0,
+            lfa_center_x + (LFA_STATUS_CENTER_X - ACC_STATUS_CENTER_X),
             TOP_STATUS_DETAIL_CENTER_Y,
             TOP_STATUS_LABEL_FONT_SIZE,
             tint,

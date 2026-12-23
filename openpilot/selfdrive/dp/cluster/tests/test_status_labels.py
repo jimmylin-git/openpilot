@@ -404,10 +404,13 @@ class StatusLabelTests(unittest.TestCase):
             self.draw_name("Long model name", 10.0)
         x, y, width, height = self.rl.begin_scissor_mode.call_args.args
         scale = 0.82
-        center = 1675 + (self.ns["CHESTNUT_GEAR_ICON_X"] - 1615) * scale
+        center = self.ns["LARGE_MODEL_CENTER_X"]
         half_width = self.ns["MODEL_LABEL_MAX_WIDTH"] * scale / 2
         left, right = (center - half_width) / 2, (center + half_width) / 2
-        top = (360 + (self.ns["CHESTNUT_GEAR_LABEL_Y"] - 350 - 15) * scale) / 2
+        top = (
+            self.ns["LARGE_MODEL_CENTER_Y"]
+            + (self.ns["CHESTNUT_GEAR_LABEL_Y"] - self.ns["CHESTNUT_GEAR_ICON_Y"] - 15) * scale
+        ) / 2
         bottom = top + (30 + 18.0 * self.ns["TEXT_VERTICAL_CENTER_OFFSET_RATIO"]) * scale / 2
         self.assertEqual(x, math.floor(left))
         self.assertEqual(y, math.floor(top))
@@ -424,11 +427,14 @@ class StatusLabelTests(unittest.TestCase):
                 self.draw_name("Long model name", 10.0)
                 x, y, w, h = self.rl.begin_scissor_mode.call_args.args
                 scale = 0.62 if compact else 0.82
-                center_x, center_y = (1660, 240) if compact else (1675, 360)
+                center_x = self.ns["COMPACT_MODEL_CENTER_X"] if compact else self.ns["LARGE_MODEL_CENTER_X"]
+                center_y = self.ns["COMPACT_MODEL_CENTER_Y"] if compact else self.ns["LARGE_MODEL_CENTER_Y"]
                 native_height = 462 if compact else 720
-                center = center_x + (self.ns["CHESTNUT_GEAR_ICON_X"] - 1615) * scale
+                center = center_x
                 half_width = self.ns["MODEL_LABEL_MAX_WIDTH"] * scale / 2
-                top = center_y + (self.ns["CHESTNUT_GEAR_LABEL_Y"] - 350 - 15) * scale
+                top = center_y + (
+                    self.ns["CHESTNUT_GEAR_LABEL_Y"] - self.ns["CHESTNUT_GEAR_ICON_Y"] - 15
+                ) * scale
                 bottom = top + (30 + 18.0 * self.ns["TEXT_VERTICAL_CENTER_OFFSET_RATIO"]) * scale
                 self.assertEqual(x, math.floor((center - half_width) * width / 1920))
                 self.assertEqual(w, math.ceil((center + half_width) * width / 1920) - x)
@@ -442,6 +448,25 @@ class StatusLabelTests(unittest.TestCase):
             self.assertEqual(call.args[1], self.ns["CHESTNUT_GEAR_ICON_X"])
             self.assertEqual(call.kwargs["anchor"], "center")
         self.rl.begin_scissor_mode.assert_not_called()
+
+    def test_front_distance_mirrors_speed_limit_about_lfa(self):
+        self.hud._top_row_tint = Mock(return_value=(0, 255, 0))
+        self.hud._acc_status = Mock(return_value="on")
+        self.hud._follow_gap_lane_texture = None
+        self.hud._rounded_rect = Mock()
+        self.hud._front_vehicle_distance_m = 42.0
+        for progress in (0.0, 0.5, 1.0):
+            with self.subTest(progress=progress):
+                self.hud._draw_follow_gap_lane_icon(SimpleNamespace(cruise_gap=2), progress)
+                lfa_x = (
+                    self.ns["LFA_STATUS_CENTER_X"]
+                    + (self.ns["DESIGN_WIDTH"] * 0.5 - self.ns["LFA_STATUS_CENTER_X"]) * (1.0 - progress)
+                )
+                distance_x = self.hud._draw_text.call_args.args[1]
+                self.assertAlmostEqual(
+                    distance_x - lfa_x,
+                    lfa_x - self.ns["ACC_STATUS_CENTER_X"],
+                )
 
     def test_acc_speed_and_placeholder_share_size_and_height(self):
         self.hud._b_gear_standby = Mock(return_value=False)
