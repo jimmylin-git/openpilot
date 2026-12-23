@@ -257,8 +257,8 @@ def test_compact_top_row_moves_thirty_pixels_without_moving_other_status():
                 if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and regions:
                     calls.setdefault(call.func.attr, set()).update(regions)
     for name in ("_draw_turn_signal", "_draw_acc_status_icon", "_draw_follow_gap_lane_icon",
-                 "_draw_drive_mode_icon", "_draw_chestnut_icon", "_draw_model_label"):
-        assert calls[name] == {"top_status"}
+                 "_draw_chestnut_icon", "_draw_model_label"):
+        assert calls[name] == ({"gear"} if name in ("_draw_chestnut_icon", "_draw_model_label") else {"top_status"})
     assert calls["_draw_lfa_status_icon"] == {"lfa"}
 
 

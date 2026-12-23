@@ -544,47 +544,38 @@ remaining icons spread evenly while LFA is centered.
 `TOP_ROW_SCALE` (1.5) enlarges the five status icons, gap bars, and their
 labels while the turn signals, MEM/CPU/TEMP metrics, and gear readout keep
 their original size. The turn signals stay fixed at x=595/1325. With ACC
-displayed, the five status icon centers are 108 design pixels apart and LFA
-sits on the x=960 centerline. Without ACC, the four remaining top-row items
-spread evenly between ACC and Chestnut while the enlarged LFA stays centered
-below them.
+displayed, the ACC, follow-gap, and LFA status centers are 108 design pixels
+apart and LFA sits on the x=960 centerline. Without ACC, the three remaining
+top-row items spread evenly while the enlarged LFA stays centered below them.
 The lane-change icon is not drawn; the LFA icon uses `assets/wheel.png`, rotates by
 `-carState.steeringAngleDeg`, and is tinted with the same shared top-row
 colors as the other status icons. When cruise control has no set speed (`off`), the LFA wheel and angle
 move together near the screen center, 50 design pixels below their former
 position, and grow to the same on-screen size as before the top-row scale
 (four times the unscaled top-row size); the cruise, follow-gap,
-and Chestnut top-row items spread out with even spacing. During the layout
+and follow-gap top-row items spread out with even spacing. During the layout
 transition the angle text stays anchored below the wheel's current bottom
 edge, so it never slides over the icon.
 The LFA wheel switches to the local orange `assets/wheel_critical.png` while an
 active `selfdriveState` alert requests `steerRequired` (take control), then
 returns to its normal gray/green icon when that alert clears. Other alerts do
 not change the wheel icon.
-A normal/experimental-mode icon sits next to Chestnut and follows its
-position during transitions. It uses `assets/experimental_white.png` tinted
-gray when ACC is off or green in normal mode while ACC is available, and the
-original-colored `assets/experimental.png` in experimental mode while ACC is
-available. The mode icon displays `std.` or `exp.` underneath at the same
-size and height as the front-distance and ACC speed labels. The text reflects
-the actual mode even while ACC is off and remains blank until the mode is
-known. Live mode uses `selfdriveState.experimentalMode`; offroad uses the
-saved `ExperimentalMode` setting. LFA steering angle and front-vehicle distance
+LFA steering angle and front-vehicle distance
 labels omit their `deg` and `m` suffixes. Missing gear, angle, distance, and
 system metric values are left blank rather than drawing dash placeholders.
 The top-row status items share one tint rule. In `B` gear every item ??the ACC
 icon and set speed, the follow-gap icon with its bars and distance label, the
-LFA wheel and angle, and the mode icon with `std.`/`exp.` ??is orange whenever
+LFA wheel and angle ??is orange whenever
 ACC is not off, and gray when ACC is off. Outside `B` gear the follow-gap, LFA,
-and mode items are green while engaged, orange while paused, and gray in
+items are green while engaged, orange while paused, and gray in
 standby or off; the ACC icon is green while engaged, orange in standby or
-paused, and gray when off. Outside `B` gear while engaged, the colored
-`assets/experimental.png` stays untinted so it keeps its original colors, and
-its `exp.` label is drawn as orange `e`, green `x`, and red `p.`. The orange `wheel_critical`
+paused, and gray when off. The orange `wheel_critical`
 take-control icon still takes priority on the LFA wheel. The Chestnut icon
-follows its own loading/active/failed colors and is not affected.
-The cluster loads its icons, background, vehicle model, and font candidates
-from `openpilot/selfdrive/dp/cluster/assets`; copies of the Chestnut, mode, and
+is placed small at the gear panel's lower-right and follows its own
+loading/active/failed colors. The selected eGPU bundle's short name is drawn
+underneath it.
+The cluster loads its icons, background, and font candidates
+from `openpilot/selfdrive/dp/cluster/assets`; copies of the Chestnut and
 JetBrainsMono assets are kept there so the HUD does not depend on the main
 comma UI asset paths.
 For 2021-22 Prius/Prius Prime TSS2, the gear display reads the B-gear bit

@@ -78,22 +78,23 @@ class ModelNameTests(unittest.TestCase):
         self.sampler._params = self.params
 
     def test_inactive_states_do_not_claim_small_model(self):
+        self.params.get.return_value = None
         for state, label in ((None, "idle"), (CHESTNUT_LOADING, "loading"), (CHESTNUT_FAILED, "model failed")):
             with self.subTest(state=state):
                 self.assertEqual(self.sampler._read_model_name(state), label)
-        self.params.get.assert_not_called()
+        assert self.params.get.call_count == 3
 
     def test_confirmed_small_output_overrides_failed_icon(self):
         self.sampler._small_model_active = True
         self.assertEqual(self.sampler._read_model_name(CHESTNUT_FAILED), "stock")
 
     def test_active_uses_v1_model_identity(self):
-        self.assertEqual(self.sampler._read_model_name(CHESTNUT_ACTIVE), "big")
-        self.params.get.assert_not_called()
+        self.params.get.return_value = {"short_name": "CTV3M", "display_name": "Cinque Terre V3 Model"}
+        self.assertEqual(self.sampler._read_model_name(CHESTNUT_ACTIVE), "CTV3M")
 
     def test_disconnected_with_stale_active_param(self):
+        self.params.get.return_value = None
         self.assertEqual(self.sampler._read_model_name(CHESTNUT_FAILED), "model failed")
-        self.params.get.assert_not_called()
 
     def test_sampler_publishes_name_with_matching_state(self):
         self.sampler._read_linux_memory = Mock(return_value=(None, None, None))
@@ -356,8 +357,8 @@ class StatusLabelTests(unittest.TestCase):
             self.hud._measure_text.return_value = (width, 30.0)
             call = self.draw_name("TEE Time", 10.0)
             self.assertEqual(call.kwargs["anchor"], "center")
-            self.assertEqual(call.args[2], self.ns["TOP_STATUS_DETAIL_CENTER_Y"])
-            self.assertEqual(call.args[3], self.ns["TOP_STATUS_LABEL_FONT_SIZE"])
+            self.assertEqual(call.args[2], self.ns["CHESTNUT_GEAR_LABEL_Y"])
+            self.assertEqual(call.args[3], 18.0)
         self.rl.begin_scissor_mode.assert_not_called()
 
     def test_long_name_pauses_scrolls_and_returns(self):
@@ -389,7 +390,7 @@ class StatusLabelTests(unittest.TestCase):
         self.draw_name("Long model name", 10.0)
         self.assertEqual(
             self.hud._draw_text.call_args.args[1],
-            self.ns["CHESTNUT_ICON_CENTER_X"] - self.ns["MODEL_LABEL_MAX_WIDTH"] / 2,
+            self.ns["CHESTNUT_GEAR_ICON_X"] - self.ns["MODEL_LABEL_MAX_WIDTH"] / 2,
         )
         x_without_frames = self.draw_name("Long model name", 13.0).args[1]
         for now in (10.5, 11.0, 11.5, 12.0, 12.5):
@@ -402,12 +403,12 @@ class StatusLabelTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.draw_name("Long model name", 10.0)
         x, y, width, height = self.rl.begin_scissor_mode.call_args.args
-        scale, row_y = self.ns["LARGE_TOP_STATUS_SCALE"], self.ns["LARGE_TOP_STATUS_Y"]
-        center = 960 + (self.ns["CHESTNUT_ICON_CENTER_X"] - 960) * scale
+        scale = 0.82
+        center = 1675 + (self.ns["CHESTNUT_GEAR_ICON_X"] - 1615) * scale
         half_width = self.ns["MODEL_LABEL_MAX_WIDTH"] * scale / 2
         left, right = (center - half_width) / 2, (center + half_width) / 2
-        top = (row_y + (self.ns["TOP_STATUS_DETAIL_CENTER_Y"] - 15) * scale) / 2
-        bottom = top + (30 + self.ns["TOP_STATUS_LABEL_FONT_SIZE"] * self.ns["TEXT_VERTICAL_CENTER_OFFSET_RATIO"]) * scale / 2
+        top = (360 + (self.ns["CHESTNUT_GEAR_LABEL_Y"] - 350 - 15) * scale) / 2
+        bottom = top + (30 + 18.0 * self.ns["TEXT_VERTICAL_CENTER_OFFSET_RATIO"]) * scale / 2
         self.assertEqual(x, math.floor(left))
         self.assertEqual(y, math.floor(top))
         self.assertEqual(width, math.ceil(right) - math.floor(left))
@@ -422,13 +423,13 @@ class StatusLabelTests(unittest.TestCase):
                 self.hud.width, self.hud.height = width, height
                 self.draw_name("Long model name", 10.0)
                 x, y, w, h = self.rl.begin_scissor_mode.call_args.args
-                scale = self.ns["COMPACT_TOP_STATUS_SCALE" if compact else "LARGE_TOP_STATUS_SCALE"]
-                row_y = self.ns["COMPACT_TOP_STATUS_Y" if compact else "LARGE_TOP_STATUS_Y"]
+                scale = 0.62 if compact else 0.82
+                center_x, center_y = (1660, 240) if compact else (1675, 360)
                 native_height = 462 if compact else 720
-                center = 960 + (self.ns["CHESTNUT_ICON_CENTER_X"] - 960) * scale
+                center = center_x + (self.ns["CHESTNUT_GEAR_ICON_X"] - 1615) * scale
                 half_width = self.ns["MODEL_LABEL_MAX_WIDTH"] * scale / 2
-                top = row_y + (self.ns["TOP_STATUS_DETAIL_CENTER_Y"] - 15) * scale
-                bottom = top + (30 + self.ns["TOP_STATUS_LABEL_FONT_SIZE"] * self.ns["TEXT_VERTICAL_CENTER_OFFSET_RATIO"]) * scale
+                top = center_y + (self.ns["CHESTNUT_GEAR_LABEL_Y"] - 350 - 15) * scale
+                bottom = top + (30 + 18.0 * self.ns["TEXT_VERTICAL_CENTER_OFFSET_RATIO"]) * scale
                 self.assertEqual(x, math.floor((center - half_width) * width / 1920))
                 self.assertEqual(w, math.ceil((center + half_width) * width / 1920) - x)
                 self.assertEqual(y, math.floor(top * height / native_height))
@@ -438,7 +439,7 @@ class StatusLabelTests(unittest.TestCase):
         self.hud._compact_panel = True
         for name in ("stock", "TT", "loading"):
             call = self.draw_name(name, 10.)
-            self.assertEqual(call.args[1], self.ns["CHESTNUT_ICON_CENTER_X"])
+            self.assertEqual(call.args[1], self.ns["CHESTNUT_GEAR_ICON_X"])
             self.assertEqual(call.kwargs["anchor"], "center")
         self.rl.begin_scissor_mode.assert_not_called()
 

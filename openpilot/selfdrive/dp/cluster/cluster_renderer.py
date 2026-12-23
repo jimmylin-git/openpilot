@@ -90,11 +90,6 @@ CHESTNUT_ICON_PATHS = {
     CHESTNUT_ACTIVE: CLUSTER_ASSETS_DIR / "chestnut_green.png",
     CHESTNUT_FAILED: CLUSTER_ASSETS_DIR / "chestnut_orange.png",
 }
-DRIVE_MODE_ICON_PATHS = {
-    False: CLUSTER_ASSETS_DIR / "experimental_white.png",
-    True: CLUSTER_ASSETS_DIR / "experimental.png",
-}
-EXPERIMENTAL_LABEL_SEGMENTS = (("e", AMBER), ("x", GREEN), ("p.", RED))
 # Scales the five status icons, their labels, and gap bars; turn signals,
 # MEM/CPU/TEMP metrics, and the gear readout are intentionally not affected.
 TOP_ROW_SCALE = 1.5
@@ -149,11 +144,8 @@ ACC_OFF_LFA_OFFSET_Y = 50.0
 ACC_STATUS_CENTER_X = DESIGN_WIDTH * 0.5 - 2 * TOP_STATUS_ICON_SPACING
 FOLLOW_GAP_LANE_CENTER_X = ACC_STATUS_CENTER_X + TOP_STATUS_ICON_SPACING
 LFA_STATUS_CENTER_X = FOLLOW_GAP_LANE_CENTER_X + TOP_STATUS_ICON_SPACING
-DRIVE_MODE_ICON_CENTER_X = LFA_STATUS_CENTER_X + TOP_STATUS_ICON_SPACING
-CHESTNUT_ICON_CENTER_X = DRIVE_MODE_ICON_CENTER_X + TOP_STATUS_ICON_SPACING
-ACC_OFF_ROW_SPACING = (CHESTNUT_ICON_CENTER_X - ACC_STATUS_CENTER_X) / 3.0
+ACC_OFF_ROW_SPACING = (LFA_STATUS_CENTER_X - ACC_STATUS_CENTER_X) / 2.0
 FOLLOW_GAP_OFF_CENTER_X = ACC_STATUS_CENTER_X + ACC_OFF_ROW_SPACING
-DRIVE_MODE_OFF_CENTER_X = ACC_STATUS_CENTER_X + 2 * ACC_OFF_ROW_SPACING
 LFA_STATUS_ICON_SIZE = 28.0 * TOP_ROW_ITEM_SCALE
 TOP_ICON_SIZE = 34.0 * TOP_ROW_ITEM_SCALE
 TOP_STATUS_DETAIL_FONT_SIZE = 14.0 * TOP_ROW_ITEM_SCALE
@@ -161,6 +153,10 @@ TOP_STATUS_LABEL_FONT_SIZE = TOP_STATUS_DETAIL_FONT_SIZE * 0.9
 MODEL_LABEL_MAX_WIDTH = TOP_STATUS_ICON_SPACING - 12.0
 MODEL_LABEL_SCROLL_SPEED = 24.0
 MODEL_LABEL_SCROLL_PAUSE_S = 1.5
+CHESTNUT_GEAR_ICON_X = GEAR_STATUS_CENTER_X + 72.0
+CHESTNUT_GEAR_ICON_Y = GEAR_STATUS_CENTER_Y + 118.0
+CHESTNUT_GEAR_ICON_SIZE = 22.0 * DRIVE_STATUS_SCALE
+CHESTNUT_GEAR_LABEL_Y = CHESTNUT_GEAR_ICON_Y + 30.0
 COMPACT_TOP_STATUS_SCALE = 0.7 * 1.3
 COMPACT_TOP_STATUS_Y = -14.0
 LARGE_TOP_STATUS_SCALE = 0.9 * 1.3
@@ -658,7 +654,6 @@ class ClusterUiRenderer:
         self._chestnut_textures: dict[str, object] = {}
         self._model_label_text = ""
         self._model_label_started_at = 0.0
-        self._drive_mode_textures: dict[bool, object] = {}
         self._background_texture = None
         self._route_video_texture = None
         self._route_video_size: tuple[int, int] | None = None
@@ -854,10 +849,6 @@ class ClusterUiRenderer:
             if texture is not None:
                 rl.unload_texture(texture)
         self._chestnut_textures.clear()
-        for texture in self._drive_mode_textures.values():
-            if texture is not None:
-                rl.unload_texture(texture)
-        self._drive_mode_textures.clear()
         if self._background_texture is not None:
             rl.unload_texture(self._background_texture)
             self._background_texture = None
@@ -2682,7 +2673,7 @@ class ClusterUiRenderer:
                 theme.text,
                 anchor="center",
             )
-        with self._panel_region("top_status"):
+        with self._panel_region("gear"):
             self._draw_chestnut_icon(stats.chestnut_state)
             self._draw_model_label(stats.model_name)
 
@@ -2691,10 +2682,10 @@ class ClusterUiRenderer:
         if text != self._model_label_text:
             self._model_label_text = text
             self._model_label_started_at = now
-        size = TOP_STATUS_LABEL_FONT_SIZE
+        size = 18.0
         text_width, text_height = self._measure_text(text, size)
-        center_x = CHESTNUT_ICON_CENTER_X
-        center_y = TOP_STATUS_DETAIL_CENTER_Y
+        center_x = CHESTNUT_GEAR_ICON_X
+        center_y = CHESTNUT_GEAR_LABEL_Y
         color = self._current_theme().text
         if text_width <= MODEL_LABEL_MAX_WIDTH:
             self._draw_text(text, center_x, center_y, size, color, anchor="center")
@@ -2719,12 +2710,13 @@ class ClusterUiRenderer:
         bottom = top + text_height + size * TEXT_VERTICAL_CENTER_OFFSET_RATIO
         sx, sy = self.width / DESIGN_WIDTH, self.height / DESIGN_HEIGHT
         # Scissor coordinates are framebuffer pixels, not transformed HUD coordinates.
-        scale = COMPACT_TOP_STATUS_SCALE if self._compact_panel else LARGE_TOP_STATUS_SCALE
-        row_y = COMPACT_TOP_STATUS_Y if self._compact_panel else LARGE_TOP_STATUS_Y
-        left = DESIGN_WIDTH * 0.5 + (left - DESIGN_WIDTH * 0.5) * scale
-        right = DESIGN_WIDTH * 0.5 + (right - DESIGN_WIDTH * 0.5) * scale
-        top = row_y + top * scale
-        bottom = row_y + bottom * scale
+        scale = 0.62 if self._compact_panel else 0.82
+        region_center_x, region_center_y = (1660.0, 240.0) if self._compact_panel else (1675.0, 360.0)
+        origin_x, origin_y = GEAR_STATUS_CENTER_X, GEAR_STATUS_CENTER_Y
+        left = region_center_x + (left - origin_x) * scale
+        right = region_center_x + (right - origin_x) * scale
+        top = region_center_y + (top - origin_y) * scale
+        bottom = region_center_y + (bottom - origin_y) * scale
         if self._compact_panel:
             sy = self.height / 462.0
         clip_left, clip_top = math.floor(left * sx), math.floor(top * sy)
@@ -2754,13 +2746,13 @@ class ClusterUiRenderer:
             alpha = 190
         elif chestnut_state == CHESTNUT_LOADING:
             alpha = int(255 * (0.35 + 0.65 * (0.5 - 0.5 * math.cos(time.monotonic() * 6.0))))
-        height = LFA_STATUS_ICON_SIZE
+        height = CHESTNUT_GEAR_ICON_SIZE
         width = height * texture.width / max(1, texture.height)
-        center_x = CHESTNUT_ICON_CENTER_X
+        center_x = CHESTNUT_GEAR_ICON_X
         self._draw_bottom_aligned_texture_icon(
             texture,
             center_x,
-            TURN_SIGNAL_CENTER_Y + height * 0.5,
+            CHESTNUT_GEAR_ICON_Y + height * 0.5,
             width,
             height,
             tint,
@@ -3107,7 +3099,6 @@ class ClusterUiRenderer:
         with self._panel_region("top_status"):
             self._draw_acc_status_icon(state)
             self._draw_follow_gap_lane_icon(state, layout_progress)
-            self._draw_drive_mode_icon(state, layout_progress)
         with self._panel_region("lfa"):
             self._draw_lfa_status_icon(state, layout_progress)
 
@@ -3135,60 +3126,6 @@ class ClusterUiRenderer:
                 AMBER if b_standby else self._cruise_set_color(state, theme),
                 anchor="center",
             )
-
-    def _draw_drive_mode_icon(self, state: ClusterUiState, layout_progress: float) -> None:
-        status = self._acc_status(state)
-        mode = bool(state.experimental_mode) and status != "off"
-        if mode not in self._drive_mode_textures:
-            self._drive_mode_textures[mode] = self._load_icon_texture(
-                DRIVE_MODE_ICON_PATHS[mode], "Experimental mode" if mode else "Normal mode",
-            )
-        texture = self._drive_mode_textures[mode]
-        if texture is None:
-            return
-        tint = self._top_row_tint(state)
-        colorful = mode and tint == GREEN
-        center_x = DRIVE_MODE_OFF_CENTER_X + (DRIVE_MODE_ICON_CENTER_X - DRIVE_MODE_OFF_CENTER_X) * layout_progress
-        height = LFA_STATUS_ICON_SIZE
-        width = height * texture.width / max(1, texture.height)
-        self._draw_bottom_aligned_texture_icon(
-            texture, center_x,
-            TURN_SIGNAL_CENTER_Y + height * 0.5, width, height,
-            # The experimental asset is already colored, so keep it untinted while engaged.
-            WHITE if colorful else tint,
-        )
-        if state.experimental_mode is None:
-            return
-        if state.experimental_mode and colorful:
-            self._draw_multicolor_text(
-                EXPERIMENTAL_LABEL_SEGMENTS,
-                center_x,
-                TOP_STATUS_DETAIL_CENTER_Y,
-                TOP_STATUS_LABEL_FONT_SIZE,
-            )
-            return
-        self._draw_text(
-            "exp." if state.experimental_mode else "std.",
-            center_x,
-            TOP_STATUS_DETAIL_CENTER_Y,
-            TOP_STATUS_LABEL_FONT_SIZE,
-            tint,
-            anchor="center",
-        )
-
-    def _draw_multicolor_text(
-        self,
-        segments: tuple[tuple[str, tuple[int, int, int]], ...],
-        center_x: float,
-        center_y: float,
-        size: float,
-    ) -> None:
-        spacing = max(1.0, size * 0.02)
-        full_text = "".join(text for text, _ in segments)
-        x = center_x - self._measure_text(full_text, size, spacing)[0] * 0.5
-        for text, color in segments:
-            self._draw_text(text, x, center_y, size, color)
-            x += self._measure_text(text, size, spacing)[0] + spacing
 
     def _update_acc_layout_progress(self, state: ClusterUiState) -> float:
         target = 0.0 if state.cruise_display_state == "off" else 1.0
@@ -3284,13 +3221,17 @@ class ClusterUiRenderer:
                 0.0,
             )
         distance_m = self._front_vehicle_distance_m
+        lfa_center_x = (
+            LFA_STATUS_CENTER_X
+            + (DESIGN_WIDTH * 0.5 - LFA_STATUS_CENTER_X) * (1.0 - layout_progress)
+        )
         if self._acc_status(state) == "off":
             distance_text = "--"
         else:
             distance_text = f"{distance_m:.0f} m" if distance_m is not None else "na."
         self._draw_text(
             distance_text,
-            icon_center_x,
+            lfa_center_x + 105.0,
             TOP_STATUS_DETAIL_CENTER_Y,
             TOP_STATUS_LABEL_FONT_SIZE,
             tint,

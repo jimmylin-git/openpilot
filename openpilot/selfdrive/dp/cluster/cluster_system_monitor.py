@@ -97,16 +97,23 @@ class SystemStatsSampler:
 
     def _read_model_name(self, chestnut_state: str | None) -> str:
         if self._params is None:
-            return "model unknown"
+            return "model n/a"
+        try:
+            bundle = self._params.get("dp_egpu_bundle")
+        except Exception:
+            bundle = None
+        selected_name = None
+        if isinstance(bundle, dict):
+            selected_name = bundle.get("short_name") or bundle.get("display_name")
         if self._small_model_active:
             return "stock"
         if chestnut_state == CHESTNUT_ACTIVE:
-            return "big"
+            return str(selected_name or "big")
         if chestnut_state == CHESTNUT_LOADING:
-            return "loading"
+            return f"{selected_name} loading" if selected_name else "loading"
         if chestnut_state == CHESTNUT_FAILED:
             return "model failed"
-        return "idle" if not self._chestnut_onroad else "model waiting"
+        return str(selected_name or ("idle" if not self._chestnut_onroad else "model waiting"))
 
     def _read_chestnut_state(self) -> str | None:
         self._small_model_active = False
