@@ -61,6 +61,21 @@ class DisplayLayout(Widget):
                                     f"{value} s" if value < 60 else f"{int(value/60)} m"),
       inline=True
     )
+    self._cluster_display = option_item_sp(
+      param="dp_ui_display_mode",
+      title=lambda: tr("External Cluster"),
+      description=lambda: tr("Select a TURZX external display."),
+      min_value=0,
+      max_value=2,
+      value_change_step=1,
+      value_map={0: 0, 1: 5, 2: 6},
+      label_callback=lambda value: {
+        0: tr("Main Display"),
+        5: tr("TURZX 9.2 inch"),
+        6: tr("TURZX 12.3 inch"),
+      }.get(value, tr("Main Display")),
+      inline=True,
+    )
     self._screensaver_toggle = toggle_item_sp(
       param="ScreenSaverEnabled",
       title=lambda: tr("Screen Saver"),
@@ -79,6 +94,7 @@ class DisplayLayout(Widget):
       self._onroad_brightness,
       self._onroad_brightness_timer,
       self._interactivity_timeout,
+      self._cluster_display,
       self._screensaver_toggle,
       self._screensaver_timeout,
     ]

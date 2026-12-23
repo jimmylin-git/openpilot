@@ -51,6 +51,7 @@ dependencies = [
 
   # ui
   "comma-deps-raylib",
+  "Pillow",
 ]
 
 [project.optional-dependencies]

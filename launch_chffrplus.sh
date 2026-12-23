@@ -82,6 +82,27 @@ function launch {
     agnos_init
   fi
 
+  # Keep the shared TICI aux USB-C in host mode for TURZX and grant access to
+  # its nodes. C4 and other devices without this sysfs role remain unchanged.
+  display_mode="$(cat /data/params/d/dp_ui_display_mode 2>/dev/null)"
+  if [ "$display_mode" = "5" ] || [ "$display_mode" = "6" ]; then
+    aux_usb_mode="/sys/devices/platform/soc/a600000.ssusb/mode"
+    if [ -e "$aux_usb_mode" ]; then
+      echo host | sudo tee "$aux_usb_mode" >/dev/null 2>&1
+    fi
+    for dev in /sys/bus/usb/devices/*; do
+      [ -r "$dev/idVendor" ] && [ -r "$dev/idProduct" ] || continue
+      vid="$(cat "$dev/idVendor")"
+      pid="$(cat "$dev/idProduct")"
+      if [ "$vid" = "1cbe" ] && { [ "$pid" = "0092" ] || [ "$pid" = "0123" ]; }; then
+        bus="$(cat "$dev/busnum")"
+        address="$(cat "$dev/devnum")"
+        node="$(printf '/dev/bus/usb/%03d/%03d' "$bus" "$address")"
+        sudo chmod 666 "$node" 2>/dev/null || true
+      fi
+    done
+  fi
+
   # write tmux scrollback to a file
   tmux capture-pane -pq -S-1000 > /tmp/launch_log
 

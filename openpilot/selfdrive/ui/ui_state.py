@@ -273,6 +273,7 @@ class UIState(UIStateSP):
     self.personality_param = self.params.get("LongitudinalPersonality", return_default=True)
     self.navigation_enabled = self.params.get_bool("NavigationEnabled")
     self.nav_destination_set = self.params.get("NavDestination") is not None
+    self.dp_ui_display_mode = int(self.params.get("dp_ui_display_mode") or 0)
     self.chestnut_active = self.params.get("ChestnutActive")
     self.chestnut_loading = self.params.get_bool("ChestnutLoading")
     self.chestnut_alert = any(self.params.get(k) is not None for k, a in OFFROAD_ALERTS.items() if k.startswith("Offroad_Chestnut") and a["severity"] >= 0)
@@ -306,6 +307,11 @@ class Device(DeviceSP):
     self._interactive_timeout_callbacks: list[Callable] = []
     self._prev_timed_out = False
     self._awake: bool = True
+    self._display_mode_ready = False
+    self._first_onroad_time: float | None = None
+    self._tr_display_mode: int | None = None
+    self._tr_touch_active = False
+    self._wake_pending = False
 
     self._offroad_brightness: int = BACKLIGHT_OFFROAD
     self._last_brightness: int = 0
@@ -403,11 +409,30 @@ class Device(DeviceSP):
       self._last_brightness = int(brightness)
 
   def _update_wakefulness(self):
+    if not self._display_mode_ready:
+      now = time.monotonic()
+      if not ui_state.started:
+        self._first_onroad_time = None
+      elif self._first_onroad_time is None:
+        self._first_onroad_time = now
+      elif now - self._first_onroad_time >= 2.0:
+        self._display_mode_ready = True
+
+      if not self._display_mode_ready:
+        self._set_awake(True)
+        return
+
+    tr_mode = ui_state.dp_ui_display_mode if ui_state.dp_ui_display_mode in (5, 6) else None
+    if tr_mode != self._tr_display_mode:
+      self._tr_touch_active = False
+      self._tr_display_mode = tr_mode
+
     # Handle interactive timeout
     ignition_just_turned_off = not ui_state.ignition and self._ignition
     self._ignition = ui_state.ignition
+    touched = any(ev.left_down for ev in gui_app.mouse_events)
 
-    if ignition_just_turned_off or any(ev.left_down for ev in gui_app.mouse_events):
+    if touched or (ignition_just_turned_off and tr_mode is None):
       if gui_app.sunnypilot_ui():
         DeviceSP.wake_from_dimmed_onroad_brightness(ui_state, gui_app.mouse_events)
 
@@ -419,7 +444,12 @@ class Device(DeviceSP):
         callback()
     self._prev_timed_out = interaction_timeout
 
-    self._set_awake(ui_state.ignition or not interaction_timeout or PC)
+    if touched and tr_mode is not None:
+      self._tr_touch_active = True
+    if tr_mode is not None:
+      self._set_awake(self._tr_touch_active and not interaction_timeout)
+    else:
+      self._set_awake(ui_state.ignition or not interaction_timeout or PC)
 
   def _set_awake(self, on: bool, _ui_state=None):
     # screensaver holds _awake True, so waking is not a state change
@@ -432,8 +462,18 @@ class Device(DeviceSP):
         return
       self._awake = on
       cloudlog.debug(f"setting display power {int(on)}")
-      HARDWARE.set_display_power(on)
-      gui_app.set_should_render(on)
+      if on:
+        self._wake_pending = True
+        gui_app.set_should_render(True)
+      else:
+        self._wake_pending = False
+        HARDWARE.set_display_power(False)
+        gui_app.set_should_render(False)
+
+  def notify_frame_rendered(self) -> None:
+    if self._wake_pending and self._awake:
+      self._wake_pending = False
+      HARDWARE.set_display_power(True)
 
 
 # Global instance

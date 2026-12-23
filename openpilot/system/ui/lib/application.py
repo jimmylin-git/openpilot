@@ -614,10 +614,6 @@ class GuiApplication(GuiApplicationExt):
         for widget in widgets:
           widget.render(rl.Rectangle(0, 0, self.width, self.height))
 
-        frame_time = rl.get_frame_time()
-        cpu_time = time.monotonic() - frame_start
-        yield True, frame_time, cpu_time
-
         if self._scale != 1.0:
           rl.rl_pop_matrix()
 
@@ -644,6 +640,10 @@ class GuiApplication(GuiApplicationExt):
           self._draw_grid()
 
         rl.end_drawing()
+
+        frame_time = rl.get_frame_time()
+        cpu_time = time.monotonic() - frame_start
+        yield True, frame_time, cpu_time
 
         self._frame += 1
 
