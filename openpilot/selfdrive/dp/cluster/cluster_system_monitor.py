@@ -29,6 +29,7 @@ class SystemStats:
 CHESTNUT_LOADING = "loading"
 CHESTNUT_ACTIVE = "active"
 CHESTNUT_FAILED = "failed"
+CHESTNUT_FAILURE_GRACE_SECONDS = 10.0
 
 
 class SystemStatsSampler:
@@ -45,6 +46,7 @@ class SystemStatsSampler:
         self._chestnut_onroad = False
         self._chestnut_seen = False
         self._chestnut_failed = False
+        self._chestnut_failure_since: float | None = None
         self._chestnut_model_seen = False
         self._small_model_active = False
 
@@ -148,6 +150,7 @@ class SystemStatsSampler:
             if not onroad:
                 self._chestnut_seen = False
                 self._chestnut_failed = False
+                self._chestnut_failure_since = None
                 return None
             self._chestnut_seen |= loading or active
             big = bool(sm["modelV2"].big)
@@ -158,16 +161,26 @@ class SystemStatsSampler:
                 )
             )
             self._chestnut_model_seen |= active and sm.updated["modelV2"] and big
-            if self._chestnut_seen and (
+            failure_detected = self._chestnut_seen and (
                 not detected or not enabled or not sm.alive["deviceState"] or not sm.valid["deviceState"]
-            ):
-                self._chestnut_failed = True
-            if self._chestnut_model_seen and (
+            )
+            failure_detected |= self._chestnut_model_seen and (
                 not active or not sm.alive["modelV2"] or not big
+            )
+            now = time.monotonic()
+            if failure_detected and self._chestnut_failure_since is None:
+                self._chestnut_failure_since = now
+            elif not failure_detected:
+                self._chestnut_failure_since = None
+            if (
+                self._chestnut_failure_since is not None
+                and now - self._chestnut_failure_since >= CHESTNUT_FAILURE_GRACE_SECONDS
             ):
                 self._chestnut_failed = True
             if self._chestnut_failed:
                 return CHESTNUT_FAILED
+            if self._chestnut_failure_since is not None:
+                return CHESTNUT_LOADING
             if not detected or not enabled or not (loading or active):
                 return None
             if loading or not self._chestnut_model_seen:

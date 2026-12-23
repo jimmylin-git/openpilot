@@ -280,12 +280,18 @@ class ChestnutHealthTests(unittest.TestCase):
                     self.sm.alive["modelV2"] = False
                 else:
                     self.model.big = False
-                self.assertEqual(self.sampler._read_chestnut_state(), CHESTNUT_FAILED)
+                with patch("cluster_system_monitor.time.monotonic", return_value=1.0):
+                    self.assertEqual(self.sampler._read_chestnut_state(), CHESTNUT_LOADING)
+                with patch("cluster_system_monitor.time.monotonic", return_value=12.0):
+                    self.assertEqual(self.sampler._read_chestnut_state(), CHESTNUT_FAILED)
 
     def test_failure_is_latched_until_offroad(self):
         self.assertEqual(self.sampler._read_chestnut_state(), CHESTNUT_ACTIVE)
         self.model.big = False
-        self.assertEqual(self.sampler._read_chestnut_state(), CHESTNUT_FAILED)
+        with patch("cluster_system_monitor.time.monotonic", return_value=1.0):
+            self.assertEqual(self.sampler._read_chestnut_state(), CHESTNUT_LOADING)
+        with patch("cluster_system_monitor.time.monotonic", return_value=12.0):
+            self.assertEqual(self.sampler._read_chestnut_state(), CHESTNUT_FAILED)
         self.model.big = True
         self.assertEqual(self.sampler._read_chestnut_state(), CHESTNUT_FAILED)
         self.device.started = False
@@ -301,6 +307,15 @@ class ChestnutHealthTests(unittest.TestCase):
         self.assertEqual(self.sampler._read_chestnut_state(), CHESTNUT_LOADING)
         self.sm.updated["modelV2"] = True
         self.assertEqual(self.sampler._read_chestnut_state(), CHESTNUT_ACTIVE)
+
+    def test_transient_failure_returns_to_active_without_latching(self):
+        self.assertEqual(self.sampler._read_chestnut_state(), CHESTNUT_ACTIVE)
+        self.device.chestnutPresent = False
+        with patch("cluster_system_monitor.time.monotonic", return_value=1.0):
+            self.assertEqual(self.sampler._read_chestnut_state(), CHESTNUT_LOADING)
+        self.device.chestnutPresent = True
+        with patch("cluster_system_monitor.time.monotonic", return_value=5.0):
+            self.assertEqual(self.sampler._read_chestnut_state(), CHESTNUT_ACTIVE)
 
     def test_offroad_disconnected_is_inactive(self):
         self.device.started = False
@@ -452,7 +467,8 @@ class StatusLabelTests(unittest.TestCase):
     def test_front_distance_mirrors_speed_limit_about_lfa(self):
         self.hud._top_row_tint = Mock(return_value=(0, 255, 0))
         self.hud._acc_status = Mock(return_value="on")
-        self.hud._follow_gap_lane_texture = None
+        self.hud._follow_gap_lane_texture = object()
+        self.hud._draw_bottom_aligned_texture_icon = Mock(return_value=True)
         self.hud._rounded_rect = Mock()
         self.hud._front_vehicle_distance_m = 42.0
         for progress in (0.0, 0.5, 1.0):
@@ -463,6 +479,10 @@ class StatusLabelTests(unittest.TestCase):
                     + (self.ns["DESIGN_WIDTH"] * 0.5 - self.ns["LFA_STATUS_CENTER_X"]) * (1.0 - progress)
                 )
                 distance_x = self.hud._draw_text.call_args.args[1]
+                self.assertAlmostEqual(
+                    self.hud._draw_bottom_aligned_texture_icon.call_args.args[1],
+                    distance_x,
+                )
                 self.assertAlmostEqual(
                     distance_x - lfa_x,
                     lfa_x - self.ns["ACC_STATUS_CENTER_X"],

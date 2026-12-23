@@ -571,9 +571,11 @@ items are green while engaged, orange while paused, and gray in
 standby or off; the ACC icon is green while engaged, orange in standby or
 paused, and gray when off. The orange `wheel_critical`
 take-control icon still takes priority on the LFA wheel. The front-vehicle
-distance is mirrored to the right of LFA at the same horizontal offset as the
-left-side speed-limit display. The small Chestnut icon is placed in the
-HUD's bottom-right corner and follows its own loading/active/failed colors.
+distance and its lane icon are mirrored to the right of LFA at the same
+horizontal offset as the left-side speed-limit display. The small Chestnut
+icon is placed in the HUD's bottom-right corner and follows its own
+loading/active/failed colors; transient startup/model health failures stay
+loading for 10 seconds before latching as failed.
 The selected eGPU bundle's short name is drawn underneath it.
 The cluster loads its icons, background, and font candidates
 from `openpilot/selfdrive/dp/cluster/assets`; copies of the Chestnut and

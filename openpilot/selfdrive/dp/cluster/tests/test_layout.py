@@ -168,7 +168,7 @@ def region_method(matrix):
 @pytest.mark.parametrize("region,source,target,scale", [
     ("speed", (255, 350), (220, 240), 0.9),
     ("gear", (1615, 350), (1660, 240), 0.62),
-    ("model", (1687, 468), (1845, 390), 0.62),
+    ("model", (1687, 468), (1880, 425), 0.62),
     ("status", (960, 0), (960, 16), 0.7),
     ("top_status", (960, 0), (960, -14), 0.91),
     ("lfa", (960, 0), (960, -14), 0.91),
@@ -187,7 +187,7 @@ def test_compact_native_centers_and_undistorted_sizes(region, source, target, sc
 @pytest.mark.parametrize("region,source,target,scale", [
     ("speed", (255, 350), (225, 360), .9),
     ("gear", (1615, 350), (1675, 360), .82),
-    ("model", (1687, 468), (1845, 640), .82),
+    ("model", (1687, 468), (1880, 680), .82),
     ("status", (960, 0), (960, 0), .85),
     ("top_status", (960, 94), (960, 98.6), 1.17),
     ("lfa", (960, 94), (960, 98.6), 1.17),

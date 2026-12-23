@@ -144,6 +144,7 @@ ACC_OFF_LFA_OFFSET_Y = 50.0
 ACC_STATUS_CENTER_X = DESIGN_WIDTH * 0.5 - 2 * TOP_STATUS_ICON_SPACING
 FOLLOW_GAP_LANE_CENTER_X = ACC_STATUS_CENTER_X + TOP_STATUS_ICON_SPACING
 LFA_STATUS_CENTER_X = FOLLOW_GAP_LANE_CENTER_X + TOP_STATUS_ICON_SPACING
+FRONT_DISTANCE_CENTER_OFFSET_X = LFA_STATUS_CENTER_X - ACC_STATUS_CENTER_X
 ACC_OFF_ROW_SPACING = (LFA_STATUS_CENTER_X - ACC_STATUS_CENTER_X) / 2.0
 FOLLOW_GAP_OFF_CENTER_X = ACC_STATUS_CENTER_X + ACC_OFF_ROW_SPACING
 LFA_STATUS_ICON_SIZE = 28.0 * TOP_ROW_ITEM_SCALE
@@ -157,10 +158,10 @@ CHESTNUT_GEAR_ICON_X = GEAR_STATUS_CENTER_X + 72.0
 CHESTNUT_GEAR_ICON_Y = GEAR_STATUS_CENTER_Y + 118.0
 CHESTNUT_GEAR_ICON_SIZE = 22.0 * DRIVE_STATUS_SCALE
 CHESTNUT_GEAR_LABEL_Y = CHESTNUT_GEAR_ICON_Y + 30.0
-COMPACT_MODEL_CENTER_X = 1845.0
-COMPACT_MODEL_CENTER_Y = 390.0
-LARGE_MODEL_CENTER_X = 1845.0
-LARGE_MODEL_CENTER_Y = 640.0
+COMPACT_MODEL_CENTER_X = 1880.0
+COMPACT_MODEL_CENTER_Y = 425.0
+LARGE_MODEL_CENTER_X = 1880.0
+LARGE_MODEL_CENTER_Y = 680.0
 COMPACT_TOP_STATUS_SCALE = 0.7 * 1.3
 COMPACT_TOP_STATUS_Y = -14.0
 LARGE_TOP_STATUS_SCALE = 0.9 * 1.3
@@ -3188,7 +3189,11 @@ class ClusterUiRenderer:
         bar_inactive_color = (*theme.muted, 130)
 
         off_center_x = FOLLOW_GAP_OFF_CENTER_X
-        icon_center_x = off_center_x + (FOLLOW_GAP_LANE_CENTER_X - off_center_x) * layout_progress
+        lfa_center_x = (
+            LFA_STATUS_CENTER_X
+            + (DESIGN_WIDTH * 0.5 - LFA_STATUS_CENTER_X) * (1.0 - layout_progress)
+        )
+        icon_center_x = lfa_center_x + FRONT_DISTANCE_CENTER_OFFSET_X
         icon_size = FOLLOW_GAP_LANE_ICON_SIZE
         icon_center_y = TURN_SIGNAL_CENTER_Y
         icon_top_y = icon_center_y - icon_size * 0.5
@@ -3233,17 +3238,13 @@ class ClusterUiRenderer:
                 0.0,
             )
         distance_m = self._front_vehicle_distance_m
-        lfa_center_x = (
-            LFA_STATUS_CENTER_X
-            + (DESIGN_WIDTH * 0.5 - LFA_STATUS_CENTER_X) * (1.0 - layout_progress)
-        )
         if self._acc_status(state) == "off":
             distance_text = "--"
         else:
             distance_text = f"{distance_m:.0f} m" if distance_m is not None else "na."
         self._draw_text(
             distance_text,
-            lfa_center_x + (LFA_STATUS_CENTER_X - ACC_STATUS_CENTER_X),
+            icon_center_x,
             TOP_STATUS_DETAIL_CENTER_Y,
             TOP_STATUS_LABEL_FONT_SIZE,
             tint,
