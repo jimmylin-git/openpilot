@@ -39,6 +39,14 @@ DISCONNECT_TIMEOUT = 5.  # wait 5 seconds before going offroad after disconnect 
 PANDA_STATES_TIMEOUT = round(1000 / SERVICE_LIST['pandaStates'].frequency * 1.5)  # 1.5x the expected pandaState frequency
 ONROAD_CYCLE_TIME = 1  # seconds to wait offroad after requesting an onroad cycle
 
+
+def panda_harness_allows_onroad(panda_states) -> bool:
+  cuatro_states = [ps for ps in panda_states if ps.pandaType == log.PandaState.PandaType.cuatro]
+  return not cuatro_states or any(
+    ps.harnessStatus != log.PandaState.HarnessStatus.notConnected for ps in cuatro_states
+  )
+
+
 class Chestnut:
   # flash before going onroad, modeld ignores chestnut until the product string matches
   MAX_ATTEMPTS = 3
@@ -207,6 +215,7 @@ def hardware_thread(end_event, hw_queue) -> None:
 
   onroad_conditions: dict[str, bool] = {
     "ignition": False,
+    "harness": True,
     "not_onroad_cycle": True,
     "device_temp_good": True,
   }
@@ -275,6 +284,7 @@ def hardware_thread(end_event, hw_queue) -> None:
 
       # Set ignition based on any panda connected
       onroad_conditions["ignition"] = any(ps.ignitionLine or ps.ignitionCan for ps in pandaStates if ps.pandaType != log.PandaState.PandaType.unknown)
+      onroad_conditions["harness"] = panda_harness_allows_onroad(pandaStates)
 
       pandaState = pandaStates[0]
 
