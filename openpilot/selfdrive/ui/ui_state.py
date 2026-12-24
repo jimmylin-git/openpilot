@@ -409,20 +409,23 @@ class Device(DeviceSP):
       self._last_brightness = int(brightness)
 
   def _update_wakefulness(self):
+    tr_mode = ui_state.dp_ui_display_mode if ui_state.dp_ui_display_mode in (5, 6) else None
     if not self._display_mode_ready:
-      now = time.monotonic()
-      if not ui_state.started:
+      if tr_mode is None or (not ui_state.started and self._first_onroad_time is None):
+        self._display_mode_ready = True
         self._first_onroad_time = None
-      elif self._first_onroad_time is None:
+      now = time.monotonic()
+      if not self._display_mode_ready and not ui_state.started:
+        self._first_onroad_time = None
+      elif not self._display_mode_ready and self._first_onroad_time is None:
         self._first_onroad_time = now
-      elif now - self._first_onroad_time >= 2.0:
+      elif not self._display_mode_ready and now - self._first_onroad_time >= 2.0:
         self._display_mode_ready = True
 
       if not self._display_mode_ready:
         self._set_awake(True)
         return
 
-    tr_mode = ui_state.dp_ui_display_mode if ui_state.dp_ui_display_mode in (5, 6) else None
     if tr_mode != self._tr_display_mode:
       self._tr_touch_active = False
       self._tr_display_mode = tr_mode
@@ -449,7 +452,7 @@ class Device(DeviceSP):
     if tr_mode is not None:
       self._set_awake(self._tr_touch_active and not interaction_timeout)
     else:
-      self._set_awake(ui_state.ignition or not interaction_timeout or PC)
+      self._set_awake(ui_state.started or not interaction_timeout or PC)
 
   def _set_awake(self, on: bool, _ui_state=None):
     # screensaver holds _awake True, so waking is not a state change

@@ -163,24 +163,15 @@ def test_tr_screen_only_wakes_on_touch_and_times_out(mode, pc):
     assert screen.awake  # Stock ignition behavior restored immediately.
 
 
-@pytest.mark.parametrize("mode", (0, 5, 6))
-def test_display_mode_waits_for_two_continuous_onroad_seconds_once(mode):
+@pytest.mark.parametrize("mode", (5, 6))
+def test_external_display_waits_for_two_continuous_onroad_seconds(mode):
     screen, state, _app, clock, callbacks = make_screen(mode, ready=False)
-    state.dp_ui_auto_brake_hold_active = False
-    state.started = False
-    state.ignition = False
-    screen._interaction_time = 0
-    screen._update_wakefulness()
-    assert screen.awake
-    assert not screen._display_mode_ready
-    assert callbacks == []
-
-    clock.now = 200
     state.started = state.ignition = True
     screen._update_wakefulness()
     assert screen.awake
     assert not screen._display_mode_ready
-    clock.now = 201.99
+    assert callbacks == []
+    clock.now = 101.99
     screen._update_wakefulness()
     assert screen.awake
     assert not screen._display_mode_ready
@@ -188,26 +179,38 @@ def test_display_mode_waits_for_two_continuous_onroad_seconds_once(mode):
     state.started = state.ignition = False
     screen._update_wakefulness()
     assert screen._first_onroad_time is None
-    clock.now = 300
+    clock.now = 200
     state.started = state.ignition = True
     screen._update_wakefulness()
-    clock.now = 301.99
+    clock.now = 201.99
     screen._update_wakefulness()
     assert not screen._display_mode_ready
     assert screen.awake
-    clock.now = 302
+    clock.now = 202
     screen._update_wakefulness()
     assert screen._display_mode_ready
-    assert screen.awake == (mode == 0)
+    assert not screen.awake
 
-    state.started = state.ignition = False
+
+@pytest.mark.parametrize("mode", (0, 5, 6))
+def test_offroad_initialization_does_not_hold_main_display_awake(mode):
+    screen, state, _app, _clock, callbacks = make_screen(mode, ready=False)
+    state.started = False
+    state.ignition = True
+    screen._interaction_time = 0
     screen._update_wakefulness()
     assert screen._display_mode_ready
-    assert screen.awake == (mode == 0)
-    clock.now = 308
+    assert not screen.awake
+    assert callbacks == ["timeout"]
+
+
+def test_phantom_panda_ignition_does_not_keep_offroad_main_ui_awake():
+    screen, state, _app, clock, _callbacks = make_screen(0)
+    state.started = False
+    state.ignition = True
+    screen._interaction_time = clock.now + 1
+    screen._update_wakefulness()
+    assert screen.awake
+    clock.now += 2
     screen._update_wakefulness()
     assert not screen.awake
-    state.started = state.ignition = True
-    screen._update_wakefulness()
-    assert screen._display_mode_ready
-    assert screen.awake == (mode == 0)
