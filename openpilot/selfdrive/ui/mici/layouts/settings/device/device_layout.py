@@ -213,7 +213,7 @@ class DeviceLayoutMici(NavScroller):
 
     self._power_off_btn = EngagedConfirmationCircleButton(tr("power off"), gui_app.texture("icons_mici/settings/device/power.png", 64, 66),
                                                           power_off_callback, exit_on_confirm=False, red=True)
-    self._power_off_btn.set_visible(lambda: not ui_state.ignition)
+    self._power_off_btn.set_visible(lambda: ui_state.is_offroad())
 
     self._metric_toggle = BigToggle(tr("use metric units"), initial_state=ui_state.params.get_bool("IsMetric"), toggle_callback=self._on_metric_toggle)
     record_front = BigParamControl(tr("record & upload cabin camera"), "RecordFront",

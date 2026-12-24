@@ -36,3 +36,18 @@ def test_legacy_panda_keeps_existing_ignition_behavior():
     harnessStatus="notConnected",
   )
   assert gate([state])
+
+
+def test_c4_power_off_visibility_follows_offroad_state():
+  root = Path(__file__).resolve().parents[4]
+  tree = ast.parse((root / "openpilot/selfdrive/ui/mici/layouts/settings/device/device_layout.py")
+                   .read_text(encoding="utf-8"))
+  calls = [
+    node for node in ast.walk(tree)
+    if isinstance(node, ast.Call)
+    and isinstance(node.func, ast.Attribute)
+    and node.func.attr == "set_visible"
+    and ast.unparse(node.func.value) == "self._power_off_btn"
+  ]
+  assert len(calls) == 1
+  assert ast.unparse(calls[0].args[0]).replace(" ", "") == "lambda:ui_state.is_offroad()"
