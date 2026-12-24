@@ -47,7 +47,7 @@ class TargetsBase(ABC):
     # --- 狀態控制變數 ---
     self.enable = False  # 總開關：此功能是否被使用者啟用 (例如：從 Params 讀取設定)
     self.action = False  # 介入狀態：此功能當下是否達到作動條件並正在介入 (Active)
-    self.braking = False  # 煞車狀態：此功能當下是否要求車輛進行減速
+    self.msg = ""
 
     # --- 歷史狀態追蹤變數 (用於偵測狀態變更並觸發 Log) ---
     # 在初始化時，將歷史狀態設為與初始狀態相同，避免一啟動就誤觸發變更紀錄
@@ -125,8 +125,6 @@ class TargetsBase(ABC):
       # 速度給予最大寬容值，加速度則帶入 a_ego 作為下游 MPC 的曲率規劃起點
       self.output_v_target = V_CRUISE_MAX
       self.output_a_target = a_ego
-    # 自動判斷是否在煞車
-    self.braking = self.action and self.output_a_target < 0.0
 
     # ==========================================
     # 狀態變更偵測與 Log 輸出邏輯
@@ -137,7 +135,7 @@ class TargetsBase(ABC):
       child_class_name = self.__class__.__name__
 
       # 將布林值狀態格式化為易讀的字串
-      state_str = f"available:{self.available}, enable:{self.enable}, action:{self.action}, braking:{self.braking}"
+      state_str = f"available:{self.available}, enable:{self.enable}, action:{self.action}, msg:{self.msg}"
 
       # 組合最終的 Log 訊息。速度與 MPC 起點保留兩位小數點，讓排版更整齊。
       # 格式: [繼承者的物件名稱] [狀態] [self.output_v_target] [self.output_a_target]
@@ -166,7 +164,7 @@ class TargetsBase(ABC):
     target_msg.available = bool(self.available)
     target_msg.enable = bool(self.enable)
     target_msg.action = bool(self.action)
-    target_msg.braking = bool(self.braking)
+    target_msg.msg = str(self.msg)
     target_msg.vTarget = float(self.v_target)
     target_msg.aTarget = float(self.a_target)
     target_msg.outputVtarget = float(self.output_v_target)

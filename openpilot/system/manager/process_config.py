@@ -199,8 +199,8 @@ procs += [
   PythonProcess("backup_manager", "openpilot.sunnypilot.sunnylink.backups.manager", and_(only_offroad, sunnylink_ready_shim)),
 
   # mapd
-  NativeProcess("mapd", Paths.mapd_root(), ["bash", "-c", f"{MAPD_PATH} > /dev/null 2>&1"], mapd_ready),
-  PythonProcess("mapd_manager", "openpilot.sunnypilot.mapd.mapd_manager", always_run),
+  # NativeProcess("mapd", Paths.mapd_root(), ["bash", "-c", f"{MAPD_PATH} > /dev/null 2>&1"], mapd_ready),
+  # PythonProcess("mapd_manager", "openpilot.sunnypilot.mapd.mapd_manager", always_run),
 
   PythonProcess("gps_fuser", "openpilot.sunnypilot.selfdrive.locationd.gps_fuser", only_onroad),
 ]
@@ -209,7 +209,9 @@ procs += [
 procs += [
   PythonProcess("gps_ins_fuser", "openpilot.sunnypilot.selfdrive.locationd.gps_ins_fuser", only_onroad),
   PythonProcess("opviewd", "openpilot.sunnypilot.opview.opviewd", opview_enabled),
-  PythonProcess("tdx", "openpilot.sunnypilot.tdx.tdxd", only_onroad),
+
+  # osm_mapd
+  PythonProcess("osm_mapd", "openpilot.sunnypilot.osm_mapd.osm_mapd_launcher", always_run),
 ]
 
 if os.path.exists("../../sunnypilot/sunnylink/uploader.py"):

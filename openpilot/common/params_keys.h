@@ -313,7 +313,15 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"RoadName", {CLEAR_ON_ONROAD_TRANSITION, STRING}},
     {"RoadNameToggle", {PERSISTENT | BACKUP, BOOL, "0"}},
 
-    {"TdxFreewayShapes", {PERSISTENT | BACKUP, JSON}},
+    //osm_mapd
+    {"OsmMapdEnabled", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"OsmMapdRegion", {PERSISTENT | BACKUP, STRING, "auto"}},
+    {"OsmMapdGithubRepo", {PERSISTENT | BACKUP, STRING, "Candy0707/osm_mapd"}},
+    {"OsmMapdLiveTrafficEnabled", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"OsmMapdTargetLatAccel", {PERSISTENT | BACKUP, FLOAT, "2.0"}},
+    {"OsmMapdGpsService", {PERSISTENT | BACKUP, STRING, "gpsLocationIns"}},
+    {"OsmMapdLastStatus", {PERSISTENT | BACKUP, JSON}},
+
 
     // Speed Limit
     {"SpeedLimitMode", {PERSISTENT | BACKUP, INT, "1"}},

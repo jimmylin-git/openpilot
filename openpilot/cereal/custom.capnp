@@ -228,7 +228,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     available @0: Bool;
     enable @1: Bool;
     action @2: Bool;
-    braking @3: Bool;
+    msg @3: Text;
     vTarget @4 :Float32;
     aTarget @5 :Float32;
     outputVtarget @6 :Float32;
@@ -380,6 +380,8 @@ struct OnroadEventSP @0xda96579883444c35 {
     e2eChime @23;
     laneChangeRoadEdge @24;
     bigModelReady @25;
+    speedCameraAhead @26;
+    trafficIncidentAhead @27;
   }
 }
 
@@ -478,11 +480,66 @@ struct CarStateSP @0xb86e6369214c01c8 {
 
 struct LiveMapDataSP @0xf416ec09499d9d19 {
   speedLimitValid @0 :Bool;
-  speedLimit @1 :Float32;
+  speedLimit @1 :Float32;                  # 當前道路速限 (m/s)
   speedLimitAheadValid @2 :Bool;
-  speedLimitAhead @3 :Float32;
-  speedLimitAheadDistance @4 :Float32;
-  roadName @5 :Text;
+  speedLimitAhead @3 :Float32;             # 下一個速限 (m/s)
+  speedLimitAheadDistance @4 :Float32;     # 距離下一個速限之距離 (m)
+  roadName @5 :Text;                       # 當前道路名稱
+  ref @6 :Text;                            # 道路編號（如 國1、台61）
+  roadPath @7 :RoadPath;
+  stopSignAhead @8 :StopSignAhead;
+  trafficLightAhead @9 :TrafficLightAhead;
+  trafficIncidentAhead @10 :TrafficIncidentAhead;
+  speedCameraAhead @11 :SpeedCameraAhead;
+  cmsAhead @12 :CmsAhead;
+  vdAhead @13 :VdAhead;
+
+  struct RoadPath {
+    valid @0 :Bool;
+    x @1 :List(Float32);   # 車體縱向位置 (m，車頭為正，每 10m 取樣 0..200m 共 21 格)
+    y @2 :List(Float32);   # 車體橫向位置 (m，左正右負，與 modelV2 同座標系)
+    c @3 :List(Float32);   # 有號曲率 (1/m，左正右負；c[0] 即當前曲率)
+    t @4 :List(Float32);   # 預估到達時間 (s；< 0.5 m/s 時以當前速限換算)
+  }
+
+  struct StopSignAhead {
+    valid @0 :Bool;
+    distance @1 :Float32;   # 前方最近停止牌距離 (m)
+  }
+
+  struct TrafficLightAhead {
+    valid @0 :Bool;
+    distance @1 :Float32;   # 前方最近紅綠燈距離 (m)
+  }
+
+  struct TrafficIncidentAhead {
+    valid @0 :Bool;
+    distance @1 :Float32;   # 前方最近即時路況事件距離 (m)
+    type @2 :Text;          # 事件類別（如 事故/壅塞/施工/掉落物）
+    description @3 :Text;
+  }
+
+  struct SpeedCameraAhead {
+    valid @0 :Bool;
+    distance @1 :Float32;
+    speedLimit @2 :Float32;
+    type @3 :Text;
+  }
+
+  struct CmsAhead {
+    valid @0 :Bool;
+    distance @1 :Float32;     # 前方距離 (m)
+    type @2 :Text;            # 旅行時間 / 壅塞 / 事故 / 施工 / 停車 / 其他
+    text @3 :Text;            # CMS 顯示文字（依 Priority 排序）
+  }
+
+  struct VdAhead {
+    valid @0 :Bool;
+    distance @1 :Float32;     # 前方距離 (m)
+    speedMps @2 :Float32;     # 平均即時車速 (m/s)
+    occupancy @3 :Float32;    # 平均佔有率 (%)
+    roadClosed @4 :Bool;      # Speed == -1（道路封閉）
+  }
 }
 
 struct ModelDataV2SP @0xa1680744031fdb2d {
@@ -502,35 +559,6 @@ struct ModelDataV2SP @0xa1680744031fdb2d {
     turnLeft @1;
     turnRight @2;
   }
-}
-
-struct Tdx @0xa4f1eb3323f5f582 {
-  trafficStatus @0 :TrafficStatus;
-  roadEvent @1 :RoadEvent;
-
-  struct TrafficStatus {
-    sectionId @0 :Text;
-    speed @1 :Int32;
-    nextSectionId @2 :Text;
-    nextSpeed @3 :Int32;
-    status @4 :Status;
-
-    enum Status {
-      unknown @0;
-      freeFlow @1;
-      heavyTraffic @2;
-      severeCongestion @3;
-    }
-  }
-
-  struct RoadEvent {
-    sectionId @0 :Text;
-    description @1 :Text;
-    distance @2 :Float32;
-    isActive @3 :Bool;
-  }
-
-
 }
 
 struct GpsLocationSP @0xcb9fd56c7057593a {
@@ -603,4 +631,7 @@ struct CustomReserved17 @0xa30662f84033036c {
 }
 
 struct CustomReserved18 @0xc86a3d38d13eb3ef {
+}
+
+struct CustomReserved19 @0xa4f1eb3323f5f582 {
 }
