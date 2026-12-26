@@ -13,7 +13,7 @@ from openpilot.selfdrive.ui.lib.prime_state import PrimeState
 from openpilot.selfdrive.ui.lib.notifications import Notifications
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.common.hardware import HARDWARE, PC
-from openpilot.common.hardware.usb import cable_connected, get_usb_state, is_chestnut_usb_id, usb_host_connected
+from openpilot.common.hardware.usb import cable_connected, get_usb_state, is_chestnut_usb_id
 from openpilot.selfdrive.modeld.helpers import chestnut_compiled
 from openpilot.selfdrive.selfdrived.alertmanager import OFFROAD_ALERTS
 from dragonpilot.selfdrive.ui.dp_ui_params import apply_dp_ui_params
@@ -23,6 +23,7 @@ BACKLIGHT_MIN = 30  # the lowest backlight the display shows properly
 # auto brightness goes below the backlight's floor by dimming the UI, down to 40% black
 BRIGHTNESS_MIN = BACKLIGHT_MIN * 0.6 if HARDWARE.get_device_type() == "mici" else BACKLIGHT_MIN
 PARAM_UPDATE_TIME = 1 / 5.0
+BOOT_SCREEN_GRACE_SECONDS = 30.0
 
 
 class UIStatus(Enum):
@@ -338,6 +339,7 @@ class Device:
     self._tr_display_mode: int | None = None
     self._tr_touch_active = False
     self._wake_pending = False
+    self._boot_grace_until = time.monotonic() + BOOT_SCREEN_GRACE_SECONDS
 
     self._offroad_brightness: int = BACKLIGHT_OFFROAD
     self._last_brightness: int = 0
@@ -471,9 +473,19 @@ class Device:
     return ignition
 
   def _update_wakefulness(self):
+    now = time.monotonic()
+    boot_grace_until = getattr(self, "_boot_grace_until", None)
+    boot_grace_expired = False
+    if boot_grace_until is not None:
+      if now < boot_grace_until:
+        self._set_awake(True)
+        return
+      self._boot_grace_until = None
+      self._reset_interactive_timeout()
+      boot_grace_expired = True
+
     tr_mode = ui_state.dp_ui_display_mode if ui_state.dp_ui_display_mode in (5, 6) else None
     if not self._display_mode_ready and tr_mode is None:
-      now = time.monotonic()
       if not ui_state.started:
         self._first_onroad_time = None
       elif self._first_onroad_time is None:
@@ -488,6 +500,8 @@ class Device:
     if tr_mode != self._tr_display_mode:
       self._tr_touch_active = False
       self._tr_display_mode = tr_mode
+    if boot_grace_expired and tr_mode is not None:
+      self._tr_touch_active = True
 
     # Handle interactive timeout
     ignition_just_turned_off = not ui_state.ignition and self._ignition
@@ -499,7 +513,7 @@ class Device:
     if touched and tr_mode is not None:
       self._tr_touch_active = True
 
-    interaction_timeout = time.monotonic() > self._interaction_time
+    interaction_timeout = now > self._interaction_time
     if interaction_timeout and not self._prev_timed_out:
       for callback in self._interactive_timeout_callbacks:
         callback()

@@ -25,6 +25,7 @@ def make_screen(mode, pc=False, ready=True):
     screen._tr_display_mode = None
     screen._tr_touch_active = False
     screen._wake_pending = False
+    screen._boot_grace_until = None
     screen._ignition = True
     screen._interaction_time = 160.0
     screen._prev_timed_out = False
@@ -33,6 +34,24 @@ def make_screen(mode, pc=False, ready=True):
     screen._set_awake = lambda on: setattr(screen, "awake", on)
     screen._reset_interactive_timeout = lambda: setattr(screen, "_interaction_time", clock.now + 5)
     return screen, state, app, clock, callbacks
+
+
+@pytest.mark.parametrize("mode", [0, 5, 6])
+def test_boot_grace_keeps_display_on_before_starting_idle_timer(mode):
+    screen, _state, _app, clock, callbacks = make_screen(mode)
+    screen._boot_grace_until = clock.now + 30.0
+    screen._interaction_time = clock.now - 10.0
+
+    clock.now += 29.99
+    screen._update_wakefulness()
+    assert screen.awake
+    assert callbacks == []
+
+    clock.now += 0.01
+    screen._update_wakefulness()
+    assert screen._boot_grace_until is None
+    assert screen._interaction_time == pytest.approx(clock.now + 5.0)
+    assert screen.awake
 
 
 def test_screen_power_waits_for_fresh_frame():
@@ -158,7 +177,7 @@ def test_tr_screen_only_wakes_on_touch_and_times_out(mode, pc):
 
 @pytest.mark.parametrize("mode", range(7))
 def test_display_mode_waits_for_two_continuous_onroad_seconds_once(mode):
-    screen, state, app, clock, callbacks = make_screen(mode, ready=False)
+    screen, state, _app, clock, callbacks = make_screen(mode, ready=False)
     state.dp_ui_auto_brake_hold_active = False
     state.started = False
     state.ignition = False
