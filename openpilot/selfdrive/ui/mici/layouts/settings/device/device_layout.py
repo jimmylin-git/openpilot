@@ -9,7 +9,7 @@ from openpilot.common.time_helpers import system_time_valid
 from openpilot.selfdrive.ui.mici.layouts.settings.device.prime import PrimeScroller
 from openpilot.system.ui.widgets.scroller import NavRawScrollPanel, NavScroller
 from openpilot.selfdrive.ui.mici.widgets.info import InfoLayoutMici
-from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigCircleButton, BigToggle, BigParamControl
+from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigCircleButton, BigToggle, BigMultiToggle, BigParamControl
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog, BigConfirmationDialog
 from openpilot.selfdrive.ui.mici.onroad.cabin_camera_dialog import CabinCameraDialog
 from openpilot.selfdrive.ui.mici.layouts.onboarding import TrainingGuide, TermsPage
@@ -181,6 +181,22 @@ class LanguageBigButton(BigButton):
       self.set_value(name)
 
 
+class ClusterDisplayToggle(BigMultiToggle):
+  DISPLAY_MODES = (0, 5, 6)
+
+  def __init__(self):
+      options = [tr("main display"), tr("TURZX 9.2"), tr("TURZX 12.3")]
+      super().__init__(tr("external cluster"), options,
+                       select_callback=self._select_display_mode,
+                       description=tr("Select the external TURZX cluster display."))
+      self._params = Params()
+      mode = int(self._params.get("dp_ui_display_mode", return_default=True) or 0)
+      self.set_value(options[self.DISPLAY_MODES.index(mode if mode in self.DISPLAY_MODES else 5)])
+
+  def _select_display_mode(self, value: str):
+      self._params.put("dp_ui_display_mode", self.DISPLAY_MODES[self._options.index(value)], block=True)
+
+
 class DeviceLayoutMici(NavScroller):
   def __init__(self):
     super().__init__()
@@ -216,6 +232,8 @@ class DeviceLayoutMici(NavScroller):
     self._power_off_btn.set_visible(lambda: ui_state.is_offroad())
 
     self._metric_toggle = BigToggle(tr("use metric units"), initial_state=ui_state.params.get_bool("IsMetric"), toggle_callback=self._on_metric_toggle)
+    self._cluster_display = ClusterDisplayToggle()
+    self._cluster_display.set_enabled(lambda: ui_state.is_offroad())
     record_front = BigParamControl(tr("record & upload cabin camera"), "RecordFront",
                                    description_icon=gui_app.texture("icons_mici/settings/device/cameras.png", 64, 64),
                                    toggle_callback=restart_needed_callback, description=tr("Upload cabin camera data to help improve driver monitoring."))
@@ -248,6 +266,7 @@ class DeviceLayoutMici(NavScroller):
       self._pairing_button,
       LanguageBigButton(),
       self._metric_toggle,
+      self._cluster_display,
       record_front,
       record_mic,
       review_training_guide_btn,

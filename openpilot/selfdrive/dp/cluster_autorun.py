@@ -159,7 +159,9 @@ def main() -> None:
     params = Params()
 
     def selected_product_id() -> int | None:
-        return CLUSTER_DISPLAY_PRODUCT_IDS.get(int(params.get(CLUSTER_DISPLAY_MODE_PARAM) or 0))
+        return CLUSTER_DISPLAY_PRODUCT_IDS.get(
+            int(params.get(CLUSTER_DISPLAY_MODE_PARAM, return_default=True) or 0)
+        )
 
     # sunnypilot's manager never restarts a PythonProcess that exited, so supervise
     # the cluster here: restart on crash (e.g. screen not enumerated yet at boot).

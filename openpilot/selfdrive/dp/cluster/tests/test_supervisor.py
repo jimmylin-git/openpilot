@@ -182,7 +182,7 @@ def test_manager_only_runs_cluster_for_tr_modes():
     exec(compile(ast.fix_missing_locations(module), "<manager cluster predicate>", "exec"), namespace)
     for started in (False, True):
         for mode in (None, "", *range(9)):
-            params = SimpleNamespace(get=lambda key, mode=mode: mode)
+            params = SimpleNamespace(get=lambda key, return_default=False, mode=mode: mode)
             assert namespace["cluster"](started, params, None) == (mode in (5, 6))
 
 
@@ -292,7 +292,7 @@ def test_supervisor_switches_model_then_stops_usb_when_disabled(monkeypatch, dis
     state = SimpleNamespace(mode=0, now=0.0, stop=None)
     children = []
     events = []
-    params = SimpleNamespace(get=lambda key: state.mode)
+    params = SimpleNamespace(get=lambda key, return_default=False: state.mode)
     monkeypatch.setitem(sys.modules, "openpilot.common.params", SimpleNamespace(Params=lambda: params))
     monkeypatch.setattr(supervisor.signal, "signal", lambda signum, handler: setattr(state, "stop", handler))
     monkeypatch.setattr(supervisor.time, "monotonic", lambda: state.now)

@@ -108,7 +108,7 @@ def is_stock_model(started, params, CP: car.CarParams) -> bool:
   return bool(get_active_model_runner(params, not started) == custom.ModelManagerSP.Runner.stock)
 
 def cluster(started: bool, params: Params, CP: car.CarParams) -> bool:
-  return int(params.get(CLUSTER_DISPLAY_MODE_PARAM) or 0) in CLUSTER_DISPLAY_PRODUCT_IDS
+  return int(params.get(CLUSTER_DISPLAY_MODE_PARAM, return_default=True) or 0) in CLUSTER_DISPLAY_PRODUCT_IDS
 
 def mapd_ready(started: bool, params: Params, CP: car.CarParams) -> bool:
   return bool(os.path.exists(Paths.mapd_root()))

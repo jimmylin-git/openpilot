@@ -77,6 +77,38 @@ class ClusterIntegrationTests(unittest.TestCase):
         self.assertIsNotNone(call)
         self.assertNotIn("IsOnroad", source)
 
+    def test_fresh_install_defaults_to_tr_9_2_everywhere(self):
+        keys = (ROOT / "openpilot/common/params_keys.h").read_text(encoding="utf-8")
+        self.assertIn('{"dp_ui_display_mode", {PERSISTENT, INT, "5"}}', keys)
+        for path in (
+            ROOT / "openpilot/system/manager/process_config.py",
+            ROOT / "openpilot/selfdrive/ui/ui_state.py",
+            ROOT / "openpilot/selfdrive/dp/cluster_autorun.py",
+        ):
+            with self.subTest(path=path):
+                self.assertIn("return_default=True", path.read_text(encoding="utf-8"))
+
+    def test_mici_device_settings_expose_cluster_modes(self):
+        path = ROOT / "openpilot/selfdrive/ui/mici/layouts/settings/device/device_layout.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        cluster_class = next(
+            node for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name == "ClusterDisplayToggle"
+        )
+        modes = next(
+            ast.literal_eval(node.value)
+            for node in cluster_class.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "DISPLAY_MODES" for target in node.targets)
+        )
+        self.assertEqual(modes, (0, 5, 6))
+        self.assertTrue(
+            any(
+                isinstance(node, ast.Attribute) and node.attr == "_cluster_display"
+                for node in ast.walk(tree)
+            )
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

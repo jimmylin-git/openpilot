@@ -192,7 +192,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"OnroadScreenOffBrightnessMigrated", {PERSISTENT | BACKUP, STRING, "0.0"}},
     {"OnroadScreenOffTimer", {PERSISTENT | BACKUP, INT, "15"}},
     {"OnroadScreenOffTimerMigrated", {PERSISTENT | BACKUP, STRING, "0.0"}},
-    {"dp_ui_display_mode", {PERSISTENT, INT, "0"}},
+    {"dp_ui_display_mode", {PERSISTENT, INT, "5"}},
     {"ClusterHud", {PERSISTENT, INT}},
     {"ClusterHudDebug", {PERSISTENT, INT}},
     {"ClusterHudBrightness", {PERSISTENT, INT}},
