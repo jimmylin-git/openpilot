@@ -9,7 +9,7 @@ from openpilot.common.time_helpers import system_time_valid
 from openpilot.selfdrive.ui.mici.layouts.settings.device.prime import PrimeScroller
 from openpilot.system.ui.widgets.scroller import NavRawScrollPanel, NavScroller
 from openpilot.selfdrive.ui.mici.widgets.info import InfoLayoutMici
-from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigCircleButton, BigToggle, BigParamControl
+from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigCircleButton, BigToggle, BigMultiToggle, BigParamControl
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog, BigConfirmationDialog
 from openpilot.selfdrive.ui.mici.onroad.cabin_camera_dialog import CabinCameraDialog
 from openpilot.selfdrive.ui.mici.layouts.onboarding import TrainingGuide, TermsPage
@@ -179,6 +179,22 @@ class DeviceLayoutMici(NavScroller):
     self._power_off_btn.set_visible(lambda: not ui_state.ignition)
 
     self._metric_toggle = BigToggle("use metric units", initial_state=ui_state.params.get_bool("IsMetric"), toggle_callback=self._on_metric_toggle)
+    cluster_modes = (0, 5, 6)
+    cluster_options = ["main display", "TURZX 9.2", "TURZX 12.3"]
+    selected_mode = int(ui_state.params.get("dp_ui_display_mode", return_default=True) or 5)
+    selected_mode = selected_mode if selected_mode in cluster_modes else 5
+
+    def select_cluster(value):
+      ui_state.params.put("dp_ui_display_mode", cluster_modes[cluster_options.index(value)], block=True)
+
+    self._cluster_toggle = BigMultiToggle(
+      "external cluster",
+      cluster_options,
+      select_callback=select_cluster,
+      description="Choose the main display, TURZX 9.2, or TURZX 12.3.",
+    )
+    self._cluster_toggle.set_value(cluster_options[cluster_modes.index(selected_mode)])
+    self._cluster_toggle.set_enabled(lambda: ui_state.is_offroad())
     record_front = BigParamControl("record & upload cabin camera", "RecordFront",
                                    description_icon=gui_app.texture("icons_mici/settings/device/cameras.png", 64, 64),
                                    toggle_callback=restart_needed_callback, description="Upload cabin camera data to help improve driver monitoring.")
@@ -210,6 +226,7 @@ class DeviceLayoutMici(NavScroller):
       DeviceInfoLayoutMici(),
       self._pairing_button,
       self._metric_toggle,
+      self._cluster_toggle,
       record_front,
       record_mic,
       review_training_guide_btn,
