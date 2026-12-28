@@ -21,6 +21,16 @@ from openpilot.common.basedir import BASEDIR
 # from openpilot.common.params import Params
 
 
+def brand_for_platform(platform, model_list):
+  """Resolve a selected platform to its opendbc brand before CarParams exists."""
+  if not platform or not isinstance(model_list, dict):
+    return ""
+  for brand, models in model_list.items():
+    if isinstance(models, list) and platform in models:
+      return str(brand).lower()
+  return ""
+
+
 class VehicleModelCollector:
   def __init__(self):
     self.base_package = "opendbc.car"

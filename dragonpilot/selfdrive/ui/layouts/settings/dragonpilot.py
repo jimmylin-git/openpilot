@@ -29,6 +29,7 @@ from openpilot.common.hardware import HARDWARE
 from openpilot.common.constants import CV
 from dragonpilot.settings import SETTINGS, extract_depends_on_refs
 from dragonpilot.selfdrive.controls.lib.lon_mode import ALPHA_PARAM
+from dragonpilot.system.manager.vehicle_model_collector import brand_for_platform
 
 LITE = os.getenv("LITE") is not None
 MICI = HARDWARE.get_device_type() == "mici"
@@ -56,6 +57,11 @@ class DragonpilotLayout(Widget):
     if ui_state.CP is not None:
       self._brand = ui_state.CP.brand
       self._openpilot_longitudinal_control = ui_state.CP.openpilotLongitudinalControl
+    else:
+      self._brand = brand_for_platform(
+        ui_state.params.get("dp_dev_model_selected"),
+        ui_state.params.get("dp_dev_model_list"),
+      )
 
     self._load_settings()
 
@@ -264,7 +270,10 @@ class DragonpilotLayout(Widget):
     # so brand/longitudinal-gated sections would be filtered out and never come back. Re-read CP
     # when the menu is shown and rebuild the section list if it changed. CP comes from
     # CarParamsPersistent, so this also works offroad once the car has been identified once.
-    brand = ui_state.CP.brand if ui_state.CP is not None else ""
+    brand = ui_state.CP.brand if ui_state.CP is not None else brand_for_platform(
+      ui_state.params.get("dp_dev_model_selected"),
+      ui_state.params.get("dp_dev_model_list"),
+    )
     oplong = ui_state.CP.openpilotLongitudinalControl if ui_state.CP is not None else False
     is_metric = ui_state.params.get_bool("IsMetric")
     if brand == self._brand and oplong == self._openpilot_longitudinal_control and is_metric == self._is_metric:
