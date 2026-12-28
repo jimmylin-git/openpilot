@@ -178,6 +178,8 @@ def test_tici_launch_keeps_aux_host_for_turzx_and_grants_usb_access():
     assert "echo host" in launch
     assert 'if [ "$(cat "$mode" 2>/dev/null)" = "host" ]; then' in launch
     assert "echo none" in launch
+    assert "/sys/class/usbpd/usbpd0/hard_reset" in launch
+    assert "sudo timeout -k 1s 5s tee" in launch
     assert 'idVendor}=="1cbe"' in panda_launch
     assert 'idProduct}=="0092"' in panda_launch
     assert 'idProduct}=="0123"' in panda_launch
