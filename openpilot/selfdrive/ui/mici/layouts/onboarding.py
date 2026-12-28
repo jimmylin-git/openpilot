@@ -72,17 +72,20 @@ class TrainingGuidePreDMTutorial(NavScroller):
 
 
 class DMBadFaceDetected(NavScroller):
-  def __init__(self):
+  def __init__(self, continue_callback: Callable[[], None]):
     super().__init__()
 
     back_button = BigPillButton("back")
     back_button.set_click_callback(self.dismiss)
+    continue_button = BigPillButton("continue without face check")
+    continue_button.set_click_callback(continue_callback)
 
     self._scroller.add_widgets([
       GreyBigButton("looking for driver", "make sure comma\nfour can see your face",
                     gui_app.texture("icons_mici/setup/orange_dm.png", 64, 64)),
       GreyBigButton("", "Remount if your face is blocked, or driver monitoring has difficulty tracking your face."),
       back_button,
+      continue_button,
     ])
 
 
@@ -104,7 +107,7 @@ class TrainingGuideDMTutorial(NavWidget):
 
     self._progress = FirstOrderFilter(0.0, 0.5, 1 / gui_app.target_fps)
     self._dialog = CabinCameraSetupDialog()
-    self._bad_face_page = DMBadFaceDetected()
+    self._bad_face_page = DMBadFaceDetected(continue_callback)
 
     # Disable driver monitoring model when device times out for inactivity
     def inactivity_callback():
@@ -190,14 +193,14 @@ class TrainingGuideDMTutorial(NavWidget):
       ring_color,
     )
 
-    if self._dialog._camera_view.frame:
-      self._back_button.render(rl.Rectangle(
-        self._rect.x + 8,
-        self._rect.y + self._rect.height - self._back_button.rect.height,
-        self._back_button.rect.width,
-        self._back_button.rect.height,
-      ))
+    self._back_button.render(rl.Rectangle(
+      self._rect.x + 8,
+      self._rect.y + self._rect.height - self._back_button.rect.height,
+      self._back_button.rect.width,
+      self._back_button.rect.height,
+    ))
 
+    if self._dialog._camera_view.frame:
       self._good_button.render(rl.Rectangle(
         self._rect.x + self._rect.width - self._good_button.rect.width - 8,
         self._rect.y + self._rect.height - self._good_button.rect.height,
