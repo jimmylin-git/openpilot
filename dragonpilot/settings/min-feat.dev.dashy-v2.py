@@ -9,6 +9,6 @@ ITEMS = [
     "description": lambda: tr("dashy - dragonpilot's all-in-one system hub.<br><br>Visit http://&lt;device_ip&gt;:5088 to access.<br><br>Enable this to use Tesla Visual/HUD."),
     "flags": "PERSISTENT",
     "param_type": "BOOL",
-    "default": "0",
+    "default": "1",
   },
 ]
