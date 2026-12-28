@@ -175,7 +175,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"dp_toyota_auto_brake_hold", {PERSISTENT, INT, "0"}},
     {"dp_dev_audible_alert_mode", {PERSISTENT, INT, "0"}},
     {"dp_dev_auto_shutdown_in", {PERSISTENT, INT, "-5"}},
-    {"dp_dev_dashy", {PERSISTENT, BOOL, "0"}},
+    {"dp_dev_dashy", {PERSISTENT, BOOL, "1"}},
     {"dp_dev_delay_loggerd", {PERSISTENT, INT, "0"}},
     {"dp_dev_disable_connect", {PERSISTENT, BOOL, "0"}},
     {"dp_dev_model_selected", {PERSISTENT, STRING}},
