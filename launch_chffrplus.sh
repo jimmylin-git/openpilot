@@ -31,7 +31,9 @@ function dp_run_launch_hooks {
   local _fn
   for _fn in $DP_LAUNCH_HOOKS; do
     if command -v "$_fn" >/dev/null 2>&1; then
-      "$_fn"
+      if ! "$_fn"; then
+        echo "dp: launch hook '$_fn' failed; continuing boot"
+      fi
     else
       echo "dp: launch hook '$_fn' declared but not defined; skipping"
     fi

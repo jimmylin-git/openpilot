@@ -67,8 +67,8 @@ set_tici_hw() {
     done
 
     if [ -z "$mcu" ]; then
-      echo "TICI (UNKNOWN) detected after $attempts attempts, stop processing."
-      exit 1
+      echo "TICI (UNKNOWN) after $attempts attempts; continuing boot so manager/UI can start"
+      return 1
     fi
 
     # Persist it so future boots skip detection. /persist is comma's protected,

@@ -16,6 +16,18 @@ from pathlib import Path
 import pytest
 
 PANDAD_PY = Path(__file__).resolve().parents[1] / "pandad.py"
+ROOT = Path(__file__).resolve().parents[4]
+
+
+def test_panda_detection_failure_does_not_exit_launcher():
+  tici_hook = (ROOT / "dragonpilot" / "launch" / "10_tici_hw.sh").read_text(encoding="utf-8")
+  set_tici_hw = tici_hook.split("set_tici_hw() {", 1)[1].split("\n}\n# dp - take the comma three", 1)[0]
+  launcher = (ROOT / "launch_chffrplus.sh").read_text(encoding="utf-8")
+
+  assert "exit 1" not in set_tici_hw
+  assert "return 1" in set_tici_hw
+  assert 'if ! "$_fn"; then' in launcher
+  assert "continuing boot" in launcher
 
 
 class SimTimeout(BaseException):
