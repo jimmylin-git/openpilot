@@ -75,9 +75,11 @@ def _program(call: dict, lib: bytes):
   for name, slot, dtype, shape in call["signature"]:
     param = UOp.param(call["globals"][slot], _dtype(dtype), math.prod(shape))
     params.append(param.replace(arg=dataclasses.replace(param.arg, name=name)))
+  target_data = call["target"]
+  target = Target(**{key: target_data[key] for key in ("device", "renderer", "arch", "interface", "indices") if key in target_data})
   info = ProgramInfo(global_size=tuple(call["global_size"]), local_size=tuple(call["local_size"]),
                      vars=(), globals=tuple(call["globals"]), outs=tuple(call["outs"]),
-                     ins=tuple(call["ins"]), target=Target(**call["target"]))
+                     ins=tuple(call["ins"]), target=target)
   return UOp(Ops.PROGRAM, src=(UOp(Ops.SINK, arg=KernelInfo(name=call["name"])),
                                UOp(Ops.LINEAR, src=tuple(params)), UOp(Ops.SOURCE, arg=""),
                                UOp(Ops.BINARY, arg=lib)), arg=info)

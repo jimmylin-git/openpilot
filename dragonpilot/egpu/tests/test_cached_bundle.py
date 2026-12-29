@@ -117,6 +117,7 @@ def test_crazy_catalog_includes_acm_nvidia_plain_model():
   assert "vars=(), globals=tuple(call[\"globals\"])" in plain
   assert "UOp.from_buffer(buffer)" in plain
   assert "CapturedJit(None, linear, names, input_info)" in plain
+  assert '("device", "renderer", "arch", "interface", "indices")' in plain
 
 
 def test_compile_disconnect_waits_and_retries():
