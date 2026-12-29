@@ -107,6 +107,7 @@ def test_crazy_catalog_includes_acm_nvidia_plain_model():
   assert 'get("plain_url")' in manager
   assert 'convert_plain_model_cmd' in compiler
   assert 'plain_model.is_plain(args.onnx)' in compiler
+  assert 'from tinygrad.engine.realize import lower_and_compile' in compiler
   assert "from examples.openpilot.helpers import benchmark" not in compiler
   assert 'kwargs["output_buffers"]' in compiler
 

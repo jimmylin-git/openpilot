@@ -167,7 +167,7 @@ def compile_model_cmd(onnx: str, out: str, benchmark_runs: int) -> None:
 def convert_plain_model_cmd(source: str, out: str, benchmark_runs: int) -> None:
   from examples.openpilot.helpers import dump_pickle, load_pickle
   from tinygrad import Device, Tensor
-  from tinygrad.codegen.compile import lower_and_compile
+  from tinygrad.engine.realize import lower_and_compile
   from tinygrad.nn.state import get_parameters
   from dragonpilot.egpu import plain_model
 
