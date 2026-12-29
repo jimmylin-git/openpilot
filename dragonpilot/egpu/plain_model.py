@@ -118,7 +118,7 @@ def build(header: dict, blob: memoryview, inputs: dict):
     if entry["nbytes"] % dtype.itemsize:
       raise PlainFormatError(f"buffer byte size is not divisible by {entry['dtype']}")
     buffer = Buffer(Device.DEFAULT, entry["nbytes"] // dtype.itemsize, dtype, initial_value=initial).ensure_allocated()
-    bases.append(UOp.from_buffer(buffer, dtype))
+    bases.append(UOp.from_buffer(buffer))
 
   def argument(described: dict):
     if "input" in described:
