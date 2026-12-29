@@ -107,6 +107,8 @@ def test_crazy_catalog_includes_acm_nvidia_plain_model():
   assert 'get("plain_url")' in manager
   assert 'convert_plain_model_cmd' in compiler
   assert 'plain_model.is_plain(args.onnx)' in compiler
+  assert "from examples.openpilot.helpers import benchmark" not in compiler
+  assert 'kwargs["output_buffers"]' in compiler
 
 
 def test_waiting_for_egpu_does_not_lock_compile_ui():
