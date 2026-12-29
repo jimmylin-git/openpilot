@@ -96,7 +96,7 @@ def wait_pcie_link(timeout: float = 10.0, should_stop=None) -> tuple[bool, int |
   state = None
   while True:
     state = pcie_ltssm()
-    if state is None or state == LTSSM_L0:
+    if state == LTSSM_L0:
       return True, state
     if time.monotonic() >= deadline or (should_stop is not None and should_stop()):
       return False, state

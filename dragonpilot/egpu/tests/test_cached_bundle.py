@@ -119,6 +119,16 @@ def test_crazy_catalog_includes_acm_nvidia_plain_model():
   assert "CapturedJit(None, linear, names, input_info)" in plain
 
 
+def test_compile_disconnect_waits_and_retries():
+  manager = (ROOT / "dragonpilot/egpu/manager.py").read_text(encoding="utf-8")
+  usb = (ROOT / "dragonpilot/egpu/usb.py").read_text(encoding="utf-8")
+  assert "class EgpuDisconnected" in manager
+  assert "state=ST_WAITING_EGPU" in manager
+  assert "USB_RETRY_DELAY_S" in manager
+  assert "if not egpu_present():" in manager
+  assert "if state == LTSSM_L0:" in usb
+
+
 def test_waiting_for_egpu_does_not_lock_compile_ui():
   handlers = (ROOT / "dragonpilot/dashy/dashy_server/handlers.py").read_text(encoding="utf-8")
   assert 'progress.get("state") != ST_WAITING_EGPU' in handlers

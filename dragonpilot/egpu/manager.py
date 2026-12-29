@@ -42,9 +42,14 @@ from dragonpilot.egpu.usb import egpu_present, egpu_rom_present, wait_pcie_link
 
 BASEDIR = EGPU_DIR.parent.parent
 COMPILE_TIMEOUT_S = 3 * 3600
+USB_RETRY_DELAY_S = 30.0
 
 
 class Interrupted(Exception):
+  pass
+
+
+class EgpuDisconnected(Exception):
   pass
 
 
@@ -59,6 +64,7 @@ class EgpuModelManager:
     self._ref: str | None = None
     self._rom_logged = False
     self._auto_next = 0.0
+    self._retry_at = 0.0
     self.compile_python = sys.executable
     self.sm = messaging.SubMaster(["modelV2", "deviceState"])
     self._model_wait_started: float | None = None
@@ -215,6 +221,12 @@ class EgpuModelManager:
     finally:
       logf.close()
     if proc.returncode != 0:
+      if not egpu_present():
+        raise EgpuDisconnected(f"{what}: USB device disconnected")
+      up, ltssm = wait_pcie_link(5.0, should_stop=self._interrupted)
+      if not up:
+        link = f"0x{ltssm:02X}" if ltssm is not None else "unavailable"
+        raise EgpuDisconnected(f"{what}: PCIe link unavailable (LTSSM={link})")
       raise RuntimeError(f"{what} failed (exit {proc.returncode}), see {os.path.join(root, 'compile.log')}")
 
   def compile_warps(self) -> None:
@@ -259,6 +271,9 @@ class EgpuModelManager:
       self._finish()
     except Interrupted:
       self._set_status(force=True, state=ST_CANCELLED)
+    except EgpuDisconnected as e:
+      self._retry_at = time.monotonic() + USB_RETRY_DELAY_S
+      self._set_status(force=True, state=ST_WAITING_EGPU, error=str(e))
     except Exception as e:
       cloudlog.exception(f"egpu: preparing {bundle['short_name']} failed")
       self._set_status(force=True, state=ST_FAILED, error=str(e)[:300])
@@ -269,6 +284,8 @@ class EgpuModelManager:
       self.params.remove(P_DOWNLOAD_REF)
 
   def process_download_request(self) -> None:
+    if time.monotonic() < self._retry_at:
+      return
     ref = self.params.get(P_DOWNLOAD_REF)
     if ref is None:
       return
