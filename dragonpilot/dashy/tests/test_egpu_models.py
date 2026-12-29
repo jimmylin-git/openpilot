@@ -42,6 +42,8 @@ def test_lists_cached_models_and_marks_active():
      "downloaded": True, "compiled": True},
     {"sha256": "old", "ref": "old", "display_name": "cached old", "short_name": "old",
      "downloaded": True, "compiled": True},
+    {"ref": "catalog-only", "display_name": "not downloaded", "short_name": "catalog-only",
+     "downloaded": False, "compiled": False},
   ]
   handlers = load_handlers(None, bundles, {"sha256": "old"})
   status, body = handlers["get_egpu_model_list_api"](request(Mock()))

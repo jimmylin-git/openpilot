@@ -436,7 +436,7 @@ def save_model_selection_api(request):
 def get_egpu_model_list_api(request):
   cache: AppCache = request.app['cache']
   active = get_active_bundle(cache.params)
-  models = available_bundles(cache.params)
+  models = [model for model in available_bundles(cache.params) if model.get('sha256')]
   return json_response({
     'models': [{
       'sha256': model['sha256'],
