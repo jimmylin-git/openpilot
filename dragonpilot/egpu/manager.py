@@ -164,13 +164,18 @@ class EgpuModelManager:
     self._remember_pointer(bundle["ref"], p)
     return p
 
-  def download_onnx(self, pointer: dict) -> Path:
+  def download_onnx(self, pointer: dict, bundle: dict | None = None) -> Path:
     dest = onnx_path(pointer["oid"])
     if onnx_present(pointer):
       return dest
     from jetlink.registry import lfs
     ptr = lfs.Pointer(pointer["oid"], int(pointer["size"]))
     self._set_status(force=True, state=ST_DOWNLOADING, progress=0.0, size_mb=round(ptr.size / 1e6))
+    direct_url = (bundle or {}).get("plain_url")
+    if direct_url:
+      lfs.lfs_download(direct_url, ptr, dest, progress=lambda f: self._set_status(
+        state=ST_DOWNLOADING, progress=round(100 * f, 1)), should_stop=self._interrupted)
+      return dest
     errors = []
     for endpoint in lfs.LFS_ENDPOINTS:
       self._check()
@@ -230,7 +235,7 @@ class EgpuModelManager:
     try:
       pointer = self.resolve(bundle)
       self._check()
-      onnx = self.download_onnx(pointer)
+      onnx = self.download_onnx(pointer, bundle)
       self._check()
       if not (model_compiled(pointer["oid"]) and warps_present()):
         if not egpu_present():

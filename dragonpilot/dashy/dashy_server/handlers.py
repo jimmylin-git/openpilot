@@ -483,7 +483,8 @@ def get_egpu_status_api(request):
   cache: AppCache = request.app['cache']
   params = cache.params
   active = get_active_bundle(params)
-  models = available_bundles(params)
+  models = [{**model, "active": bool(active and model.get("ref") == active.get("ref"))}
+            for model in available_bundles(params)]
   progress = params.get(P_STATUS) or {}
   pending = params.get(P_DOWNLOAD_REF)
   return json_response({

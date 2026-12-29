@@ -36,6 +36,20 @@ KNOWN_POINTERS = {
                                                "size": 766354845},
 }
 
+LAT2V2_SHA256 = "b42fec8f405c8f1d98c8a5ad8ca14c99d94b3de460461113f894f4366dd72520"
+LAT2V2_REF = LAT2V2_SHA256[:40]
+LAT2V2_URL = "/".join((
+  "https://huggingface.co/datasets/sunnypilot/sunnypilot_models_v1/resolve/e0039ca973595a16b35141511c9a62a4e7b90bd4/models/recompiled1",
+  "model-ETCW%20Driving%20%28November%2021%2C%202026%29-905/driving_etcw_driving_november_21_2026_tinygrad.pkl"))
+LAT2V2_BUNDLE = {
+  "ref": LAT2V2_REF,
+  "display_name": "lat2v-2 (NVIDIA) = ETCW Driving",
+  "short_name": "lat2v-2",
+  "index": 10000,
+  "plain_url": LAT2V2_URL,
+}
+KNOWN_POINTERS[LAT2V2_REF] = {"oid": LAT2V2_SHA256, "size": 798295893}
+
 # The default big model (plan B, 2026-10-15): CTV3. With an eGPU on USB, the first boot (offroad) downloads and
 # compiles it on its own, once, unless the user has already picked, declined or deleted a model in the eGPU panel
 # (P_AUTO_DEFAULT). Its catalog entry is jetlink's default (jetlink_adapter._DEFAULT_CATALOG); kept here too so it is

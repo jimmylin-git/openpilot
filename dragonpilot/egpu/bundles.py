@@ -5,7 +5,7 @@ from pathlib import Path
 from openpilot.common.params import Params
 from dragonpilot.egpu.constants import (
   P_ENABLED, P_PRESENT, P_ACTIVE_BUNDLE, P_POINTERS, P_FAILED, CAMERA_CONFIGS, CACHE_TAG,
-  DEFAULT_BUNDLE, DEFAULT_REF, JETLINK_CATALOG_PARAM, JETLINK_POINTERS_PARAM, KNOWN_POINTERS,
+  DEFAULT_BUNDLE, DEFAULT_REF, LAT2V2_BUNDLE, JETLINK_CATALOG_PARAM, JETLINK_POINTERS_PARAM, KNOWN_POINTERS,
   model_root, model_pkl_name, warp_pkl_name, onnx_path,
 )
 
@@ -40,6 +40,7 @@ def parse_bundle(bundle: dict, source: str = "") -> dict | None:
     "index": int(bundle.get("index", 0)),
     "generation": int(bundle.get("generation", 11)),
     "overrides": overrides,
+    "plain_url": str(bundle.get("plain_url") or ""),
     "source": source,
   }
 
@@ -49,7 +50,11 @@ def catalog_bundles(params: Params) -> list[dict]:
     catalog = params.get(JETLINK_CATALOG_PARAM)
   except Exception:
     catalog = None
-  raw = catalog.get("bundles", []) if isinstance(catalog, dict) else [DEFAULT_BUNDLE]
+  raw = [LAT2V2_BUNDLE]
+  if isinstance(catalog, dict):
+    raw += catalog.get("bundles", [])
+  else:
+    raw += [DEFAULT_BUNDLE]
   bundles = []
   for item in raw or [DEFAULT_BUNDLE]:
     if isinstance(item, dict) and (bundle := parse_bundle(item, "catalog")) is not None:

@@ -96,3 +96,14 @@ def test_modeld_loads_the_selected_compiled_egpu_bundle():
   assert 'active_ready(bundle)' in source
   assert 'model_pkl_name(bundle["sha256"])' in source
   assert "big_driving_tinygrad.pkl" not in source
+
+
+def test_crazy_catalog_includes_acm_nvidia_plain_model():
+  constants = (ROOT / "dragonpilot/egpu/constants.py").read_text(encoding="utf-8")
+  manager = (ROOT / "dragonpilot/egpu/manager.py").read_text(encoding="utf-8")
+  compiler = (ROOT / "dragonpilot/egpu/compile.py").read_text(encoding="utf-8")
+  assert 'LAT2V2_URL' in constants
+  assert 'lat2v-2 (NVIDIA) = ETCW Driving' in constants
+  assert 'get("plain_url")' in manager
+  assert 'convert_plain_model_cmd' in compiler
+  assert 'plain_model.is_plain(args.onnx)' in compiler

@@ -164,6 +164,60 @@ def compile_model_cmd(onnx: str, out: str, benchmark_runs: int) -> None:
   _atomic_dump(artifact, out, dump_pickle, out_of_band=True)
 
 
+def convert_plain_model_cmd(source: str, out: str, benchmark_runs: int) -> None:
+  from examples.openpilot.helpers import benchmark, dump_pickle, load_pickle
+  from tinygrad import Device, Tensor
+  from tinygrad.codegen.compile import lower_and_compile
+  from dragonpilot.egpu import plain_model
+
+  log("loading plain model")
+  header, blob, extras = plain_model.read(source)
+  shapes = {k: tuple(shape) for k, (shape, _, _) in extras["input_specs"].items()}
+  required = {STATEFUL_FRAME, "desire", "traffic_convention", "action_t"}
+  if not required.issubset(shapes) or tuple(shapes[STATEFUL_FRAME]) != (2, 6, 128, 256):
+    raise ValueError(f"plain model has unsupported inputs {sorted(shapes)}")
+  arch = getattr(Device.default, "arch", "")
+  wrong = {c["target"].get("arch") for c in header["calls"] if c["kind"] == "program"} - {arch}
+  if wrong:
+    raise ValueError(f"plain model is compiled for {sorted(wrong)}, this eGPU is {arch or Device.DEFAULT}")
+
+  input_specs = {k: (shape, dtype, Device.DEFAULT) for k, (shape, dtype, _) in extras["input_specs"].items()}
+  output_specs = {k: (shape, dtype, Device.DEFAULT) for k, (shape, dtype, _) in extras["output_specs"].items()}
+  arrays, reference = plain_model.reference(header, blob)
+
+  def make_inputs(change: bool = False) -> dict:
+    values = {k: np.zeros_like(v) if change and k == STATEFUL_FRAME else v
+              for k, v in arrays.items() if k != "output_buffers"}
+    return {k: Tensor(v, device=Device.DEFAULT).realize() for k, v in values.items()} | \
+           {"output_buffers": {k: Tensor(v, device=Device.DEFAULT).realize()
+                               for k, v in arrays["output_buffers"].items()}}
+
+  log("rebuilding TinyJit from plain model")
+  inputs = make_inputs()
+  run = plain_model.build(header, blob, inputs)
+  expected = benchmark(run, **inputs)
+  for got, want in zip(expected, reference, strict=True):
+    np.testing.assert_allclose(got, want, rtol=plain_model.TOLERANCE, atol=plain_model.TOLERANCE,
+                               err_msg="the reference frame differs")
+  if np.array_equal(benchmark(run, **make_inputs(change=True))[0], expected[0]):
+    raise RuntimeError("the plain model ignores its inputs")
+
+  artifact = {
+    "metadata": extras["metadata"],
+    "run": run,
+    "input_specs": input_specs,
+    "output_specs": output_specs,
+    "layout": "stateful",
+    "state_inputs": [name for name in input_specs if STATE_OUTPUT_PREFIX + name in output_specs],
+  }
+  _atomic_dump(artifact, out, dump_pickle, out_of_band=True)
+
+  del run
+  loaded = load_pickle(out, out_of_band=True)
+  loaded["run"].captured._linear = lower_and_compile(loaded["run"].captured._linear)
+  np.testing.assert_equal(benchmark(loaded["run"], **make_inputs()), expected)
+
+
 def _atomic_dump(artifact, out: str, dump, out_of_band: bool) -> None:
   tmp = out + ".tmp"
   with open(tmp, 'wb') as f:
@@ -200,7 +254,11 @@ def main(argv=None):
     ms = tuple(int(x) for x in args.model_size.lower().split('x')) if args.model_size else None
     compile_warp_cmd(cam_w, cam_h, args.out, args.benchmark_runs, ms)
   else:
-    compile_model_cmd(args.onnx, args.out, args.benchmark_runs)
+    from dragonpilot.egpu import plain_model
+    if plain_model.is_plain(args.onnx):
+      convert_plain_model_cmd(args.onnx, args.out, args.benchmark_runs)
+    else:
+      compile_model_cmd(args.onnx, args.out, args.benchmark_runs)
 
 
 if __name__ == "__main__":
