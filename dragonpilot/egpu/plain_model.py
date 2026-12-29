@@ -20,6 +20,11 @@ MAGIC = b"SPTGPLN1"
 ALIGNMENT = 256
 METADATA_TYPES = ("slice", "tuple", "list", "dict", "set", "frozenset", "complex")
 TOLERANCE = 1e-3
+DTYPE_ALIASES = {
+  "f16": "float16", "f32": "float32", "f64": "float64",
+  "i8": "int8", "i16": "int16", "i32": "int32", "i64": "int64",
+  "u8": "uint8", "u16": "uint16", "u32": "uint32", "u64": "uint64",
+}
 
 
 class PlainFormatError(ValueError):
@@ -56,7 +61,8 @@ def read(path) -> tuple[dict, memoryview, dict]:
 def _dtype(text: str):
   from tinygrad.dtype import DType, dtypes
   match = re.fullmatch(r"dtypes\.([a-z][a-z0-9]*)", text)
-  dtype = getattr(dtypes, match[1], None) if match else None
+  name = DTYPE_ALIASES.get(match[1], match[1]) if match else ""
+  dtype = getattr(dtypes, name, None)
   if not isinstance(dtype, DType):
     raise PlainFormatError(f"unknown dtype {text!r}")
   return dtype
