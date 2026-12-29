@@ -113,6 +113,7 @@ def test_crazy_catalog_includes_acm_nvidia_plain_model():
   plain = (ROOT / "dragonpilot/egpu/plain_model.py").read_text(encoding="utf-8")
   assert '"f32": "float32"' in plain and '"u8": "uint8"' in plain
   assert 'entry["nbytes"] // dtype.itemsize, dtype' in plain
+  assert "vars=(), globals=tuple(call[\"globals\"])" in plain
 
 
 def test_waiting_for_egpu_does_not_lock_compile_ui():

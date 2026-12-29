@@ -76,7 +76,7 @@ def _program(call: dict, lib: bytes):
     param = UOp.param(call["globals"][slot], _dtype(dtype), math.prod(shape))
     params.append(param.replace(arg=dataclasses.replace(param.arg, name=name)))
   info = ProgramInfo(global_size=tuple(call["global_size"]), local_size=tuple(call["local_size"]),
-                     params=tuple(params), globals=tuple(call["globals"]), outs=tuple(call["outs"]),
+                     vars=(), globals=tuple(call["globals"]), outs=tuple(call["outs"]),
                      ins=tuple(call["ins"]), target=Target(**call["target"]))
   return UOp(Ops.PROGRAM, src=(UOp(Ops.SINK, arg=KernelInfo(name=call["name"])),
                                UOp(Ops.LINEAR, src=tuple(params)), UOp(Ops.SOURCE, arg=""),
