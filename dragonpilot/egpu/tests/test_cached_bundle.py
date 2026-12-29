@@ -107,3 +107,9 @@ def test_crazy_catalog_includes_acm_nvidia_plain_model():
   assert 'get("plain_url")' in manager
   assert 'convert_plain_model_cmd' in compiler
   assert 'plain_model.is_plain(args.onnx)' in compiler
+
+
+def test_waiting_for_egpu_does_not_lock_compile_ui():
+  handlers = (ROOT / "dragonpilot/dashy/dashy_server/handlers.py").read_text(encoding="utf-8")
+  assert 'progress.get("state") != ST_WAITING_EGPU' in handlers
+  assert "data.busy;" not in handlers

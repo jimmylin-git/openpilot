@@ -76,7 +76,8 @@
         `${tr("Big Model")}: ${active.display_name || tr("No big model")}`));
       const progress = data.progress || {};
       if (progress.state && progress.state !== "idle") {
-        const text = [progress.name || "", tr(progress.state), progress.progress != null ? `${progress.progress}%` : ""]
+        const text = [progress.name || "", tr(progress.state), progress.progress != null ? `${progress.progress}%` : "",
+          progress.error || progress.detail || ""]
           .filter(Boolean).join(" · ");
         summary.appendChild(element("div", "text-sm", text));
       }

@@ -42,7 +42,7 @@ from .http import HTTPError, api_handler, get_safe_path, json_response, route_re
 from dragonpilot.egpu.bundles import available_bundles, bundle_for_sha256, get_active_bundle
 from dragonpilot.egpu.constants import (
   BUSY_STATES, P_AUTO_DEFAULT, P_CLEAR_CACHE, P_DELETE_REF,
-  P_DOWNLOAD_REF, P_ENABLED, P_FAILED, P_LOADING, P_MANIFEST_SYNC, P_PRESENT, P_RUNNING, P_STATUS,
+  P_DOWNLOAD_REF, P_ENABLED, P_FAILED, P_LOADING, P_MANIFEST_SYNC, P_PRESENT, P_RUNNING, P_STATUS, ST_WAITING_EGPU,
 )
 from .i18n import _build_i18n_map, _sync_language, base_multilang
 from openpilot.system.opview.common import auto_hold_status, handle_auto_hold, handle_exp_command
@@ -487,6 +487,9 @@ def get_egpu_status_api(request):
             for model in available_bundles(params)]
   progress = params.get(P_STATUS) or {}
   pending = params.get(P_DOWNLOAD_REF)
+  busy = progress.get("state") in BUSY_STATES
+  busy = busy or (bool(pending) and progress.get("state") != ST_WAITING_EGPU)
+  busy = busy or bool(params.get(P_DELETE_REF)) or params.get_bool(P_CLEAR_CACHE)
   return json_response({
     'offroad': params.get_bool("IsOffroad"),
     'enabled': params.get_bool(P_ENABLED),
@@ -498,8 +501,7 @@ def get_egpu_status_api(request):
     'models': models,
     'pending': pending,
     'progress': progress,
-    'busy': bool(pending) or progress.get("state") in BUSY_STATES
-            or bool(params.get(P_DELETE_REF)) or params.get_bool(P_CLEAR_CACHE),
+    'busy': busy,
   })
 
 
