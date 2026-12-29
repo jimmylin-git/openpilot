@@ -511,22 +511,18 @@ def main():
 
     # Only serialize and publish if something changed
     if cache_dirty:
-      # Only publish when critical openpilot data exists
-      critical_ready = cache.get('carState') is not None and cache.get('modelV2') is not None and cache.get('selfdriveState') is not None
-
-      if critical_ready:
-        state = {
-          'ts': sm.logMonoTime['carState'],
-          'display': {
-            'isMetric': _is_metric,
-            'speedUnit': get_speed_unit(),
-            'distanceUnit': get_distance_unit(),
-          },
-          **cache,  # include all cached topics
-        }
-        msg = messaging.new_message('dashyState')
-        msg.dashyState.json = json.dumps(state).encode()
-        pm.send('dashyState', msg)
+      state = {
+        'ts': sm.logMonoTime['carState'],
+        'display': {
+          'isMetric': _is_metric,
+          'speedUnit': get_speed_unit(),
+          'distanceUnit': get_distance_unit(),
+        },
+        **cache,  # include all cached topics
+      }
+      msg = messaging.new_message('dashyState')
+      msg.dashyState.json = json.dumps(state).encode()
+      pm.send('dashyState', msg)
 
       cache_dirty = False
 
