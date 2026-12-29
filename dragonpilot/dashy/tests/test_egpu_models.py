@@ -24,7 +24,7 @@ def load_handlers(monkeypatch, bundles, active):
     "json_response": lambda value, status=200: (status, value),
     "available_bundles": lambda params: bundles,
     "get_active_bundle": lambda params: active,
-    "bundle_for_sha256": lambda sha, params=None: next((b for b in bundles if b["sha256"] == sha), None),
+    "bundle_for_sha256": lambda sha, params=None: next((b for b in bundles if b.get("sha256") == sha), None),
     "P_DOWNLOAD_REF": "dp_egpu_download_ref",
   }
   exec(compile(ast.Module(body=functions, type_ignores=[]), str(path), "exec"), namespace)
@@ -49,7 +49,9 @@ def test_lists_cached_models_and_marks_active():
   status, body = handlers["get_egpu_model_list_api"](request(Mock()))
   assert status == 200
   assert body["selected_sha256"] == "old"
-  assert [model["active"] for model in body["models"]] == [False, True]
+  assert [model["active"] for model in body["models"]] == [False, True, False]
+  assert body["models"][2]["sha256"] == ""
+  assert body["models"][2]["ref"] == "catalog-only"
 
 
 def test_selection_rejects_onroad_and_unknown_model():
@@ -88,13 +90,28 @@ def test_selection_queues_uncached_catalog_model_download():
   assert body["downloading"] is True
 
 
+def test_selection_queues_catalog_model_without_sha256_by_ref():
+  bundles = [{"ref": "ref"*14, "display_name": "catalog model",
+              "short_name": "model", "downloaded": False, "compiled": False}]
+  params = Mock()
+  params.get_bool.return_value = True
+  handlers = load_handlers(None, bundles, None)
+  _, body = handlers["select_egpu_model_api"](request(params, {"ref": bundles[0]["ref"]}))
+  params.put.assert_called_once_with("dp_egpu_download_ref", bundles[0]["ref"], block=True)
+  assert body["selected_sha256"] == ""
+  assert body["downloading"] is True
+
+
 def test_web_ui_exposes_cached_egpu_model_selector():
   script = (ROOT / "dragonpilot/dashy/web/dist/js/app.js").read_text(encoding="utf-8")
   for collided_name in ("Kt", "Zt", "Qt"):
     assert f"function {collided_name}(" not in script
   assert 'c("/api/egpu/models")' in script
-  assert 'd("/api/egpu/models/select",{sha256:g})' in script
+  assert 'd("/api/egpu/models/select",{sha256:g,ref:g})' in script
   assert "getEgpuModels:Y" in script and "selectEgpuModel:X" in script
+  assert '{sha256:g,ref:g}' in script
+  assert 'f.sha256||f.ref' in script
+  assert "[Download]" in script and "[Compile]" in script
   assert "Select eGPU Driving Model" in script
   assert "await ZtModels(u,!0)" in script
   assert '${t("egpu","cpu","eGPU")}' in script

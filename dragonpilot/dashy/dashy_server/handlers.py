@@ -436,17 +436,17 @@ def save_model_selection_api(request):
 def get_egpu_model_list_api(request):
   cache: AppCache = request.app['cache']
   active = get_active_bundle(cache.params)
-  models = [model for model in available_bundles(cache.params) if model.get('sha256')]
+  models = available_bundles(cache.params)
   return json_response({
     'models': [{
-      'sha256': model['sha256'],
+      'sha256': model.get('sha256', ''),
       'name': model['display_name'],
       'short_name': model['short_name'],
       'ref': model['ref'],
       'downloaded': model['downloaded'],
       'compiled': model['compiled'],
       'active': bool(active and (active.get('ref') == model['ref'] or
-                                 active.get('sha256') == model['sha256'])),
+                                 active.get('sha256') == model.get('sha256'))),
     } for model in models],
     'selected_sha256': active.get('sha256') if active else "",
   })
@@ -460,10 +460,12 @@ def select_egpu_model_api(request):
     raise HTTPError(409, "Big-model selection requires offroad mode")
   data = request.json()
   sha256 = data.get('sha256', '')
+  ref = data.get('ref', '')
   models = available_bundles(params)
   bundle = bundle_for_sha256(sha256, params)
   if bundle is None:
-    bundle = next((model for model in models if model.get("sha256") == sha256), None)
+    bundle = next((model for model in models if
+                   (sha256 and model.get("sha256") == sha256) or (ref and model["ref"] == ref)), None)
   if bundle is None:
     raise HTTPError(400, "Model is not present in the catalog or compiled cache")
   if bundle.get("compiled", True):
@@ -472,7 +474,7 @@ def select_egpu_model_api(request):
   else:
     params.put(P_DOWNLOAD_REF, bundle["ref"], block=True)
   cache.invalidate()
-  return json_response({'status': 'success', 'selected_sha256': sha256,
+  return json_response({'status': 'success', 'selected_sha256': bundle.get('sha256', ''),
                         'downloading': not bundle.get("compiled", True)})
 
 
