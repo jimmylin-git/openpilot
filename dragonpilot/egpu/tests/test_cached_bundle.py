@@ -129,6 +129,14 @@ def test_compile_disconnect_waits_and_retries():
   assert "if state == LTSSM_L0:" in usb
 
 
+def test_crazy_follows_herizon_sunnypilot_only_catalog():
+  manager = (ROOT / "dragonpilot/egpu/manager.py").read_text(encoding="utf-8")
+  constants = (ROOT / "dragonpilot/egpu/constants.py").read_text(encoding="utf-8")
+  assert "SUNNYPILOT_CATALOG_URL" in manager
+  assert '"plain_url": url' in manager
+  assert 'driving_models_chestnut_v28.json' in constants
+
+
 def test_waiting_for_egpu_does_not_lock_compile_ui():
   handlers = (ROOT / "dragonpilot/dashy/dashy_server/handlers.py").read_text(encoding="utf-8")
   assert 'progress.get("state") != ST_WAITING_EGPU' in handlers

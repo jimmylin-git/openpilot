@@ -18,6 +18,8 @@ PC = not os.path.isfile('/TICI')
 # ---------------------------------------------------------------------------------------------
 JETLINK_CATALOG_PARAM = "JetlinkCatalog"          # jetlink_adapter KEYS.catalog, {bundles: [...], pointers: {ref: {oid, size}}}
 MODEL_SOURCE_LABEL = "Shared with Jetlink"
+SUNNYPILOT_CATALOG_URL = "https://raw.githubusercontent.com/sunnypilot/sunnypilot-models/refs/heads/gh-pages/docs/driving_models_chestnut_v28.json"
+SUNNYPILOT_MODEL_PREFIX = "https://huggingface.co/datasets/sunnypilot/"
 
 MANIFEST_CACHE_TIMEOUT_S = 3600
 

@@ -23,6 +23,8 @@ import signal
 import subprocess
 import sys
 import time
+import json
+import urllib.request
 from pathlib import Path
 
 from openpilot.cereal import messaging
@@ -37,6 +39,7 @@ from dragonpilot.egpu.constants import (MANIFEST_CACHE_TIMEOUT_S, CAMERA_CONFIGS
                                         ST_IDLE, ST_RESOLVING, ST_DOWNLOADING,
                                         ST_COMPILING_WARP, ST_COMPILING, ST_DONE, ST_FAILED, ST_CANCELLED, ST_WAITING_EGPU,
                                         JETLINK_CATALOG_PARAM,
+                                        SUNNYPILOT_CATALOG_URL, SUNNYPILOT_MODEL_PREFIX,
                                         FIRST_OUTPUT_TIMEOUT, MODEL_OUTPUT_TIMEOUT, model_root, onnx_path, model_pkl_name, warp_pkl_name)
 from dragonpilot.egpu.usb import egpu_present, egpu_rom_present, wait_pcie_link
 
@@ -123,6 +126,42 @@ class EgpuModelManager:
     pointers = dict(pointers) if isinstance(pointers, dict) else {}
     supplied = catalog.pop("pointers", {}) if isinstance(catalog.get("pointers"), dict) else {}
     pointers.update(supplied)
+    # Herizon's current ACM list also includes models that comma never published
+    # as ONNX. sunnypilot serves these as plain files; keep those alongside the
+    # Jetlink bundles so both branches expose the same model choices.
+    try:
+      req = urllib.request.Request(SUNNYPILOT_CATALOG_URL, headers={"User-Agent": "dragonpilot"})
+      with urllib.request.urlopen(req, timeout=10.0) as response:
+        sunny = json.loads(response.read())
+      existing = {bundle.get("ref") for bundle in catalog.get("bundles", []) if isinstance(bundle, dict)}
+      sunny_bundles = []
+      for bundle in sunny.get("bundles", []) if isinstance(sunny, dict) else []:
+        try:
+          ref, files = bundle["ref"], bundle["models"]
+          if ref in existing or bundle.get("is_big") is not True or len(files) != 1:
+            continue
+          uri = files[0]["artifact"]["download_uri"]
+          oid, url = uri["sha256"], uri["url"]
+          size = int(uri.get("size") or 0)
+          if not size:
+            range_req = urllib.request.Request(url, headers={"User-Agent": "dragonpilot", "Range": "bytes=0-7"})
+            with urllib.request.urlopen(range_req, timeout=10.0) as model_response:
+              total = (model_response.headers.get("Content-Range") or "").rpartition("/")[2]
+              size = int(total) if total.isdecimal() else 0
+          if len(ref) != 40 or len(oid) != 64 or size <= 0 or not url.startswith(SUNNYPILOT_MODEL_PREFIX):
+            continue
+          sunny_bundles.append({
+            **bundle,
+            "plain_url": url,
+            "display_name": str(bundle.get("display_name") or ref[:10]),
+            "short_name": str(bundle.get("short_name") or ref[:8]),
+          })
+          pointers[ref] = {"oid": oid, "size": size}
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+          continue
+      catalog["bundles"] = [*sunny_bundles, *catalog.get("bundles", [])]
+    except Exception as e:
+      cloudlog.warning(f"egpu: sunnypilot-only catalog refresh failed: {e}")
     params.put(JETLINK_CATALOG_PARAM, {**catalog, "pointers": pointers}, block=True)
     params.put(P_POINTERS, pointers, block=True)
     return len(catalog.get("bundles", []))
