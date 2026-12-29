@@ -3,7 +3,7 @@ import time
 from pathlib import Path
 
 from openpilot.common.hardware import AGNOS
-from openpilot.common.hardware.usb import CHESTNUT_USB_PRODUCT, USB_DEVICES_PATH, is_chestnut_usb_id
+from openpilot.common.hardware.usb import USB_DEVICES_PATH, is_egpu_usb_device
 
 MODELS_DIR = Path(__file__).resolve().parent / 'models'
 
@@ -24,7 +24,7 @@ def chestnut_present() -> bool:
     try:
       usb_id = (int((d / "idVendor").read_text(), 16), int((d / "idProduct").read_text(), 16))
       product = (d / "product").read_text().strip()
-      if is_chestnut_usb_id(*usb_id) and product == CHESTNUT_USB_PRODUCT:
+      if is_egpu_usb_device(*usb_id, product):
         return True
     except Exception:
       pass

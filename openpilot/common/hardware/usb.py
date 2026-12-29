@@ -3,6 +3,7 @@ from pathlib import Path
 
 CHESTNUT_FW_VERSION = "8516b768"
 CHESTNUT_USB_IDS = ((0xADD1, 0x0001), (0x3801, 0x0001))
+UT3G_DUAL_USB_IDS = ((0xADD1, 0x0002),)
 CHESTNUT_ROM_USB_IDS = ((0x174C, 0x2464), (0x174C, 0x2463))
 CHESTNUT_USB_PRODUCT = f"custom {CHESTNUT_FW_VERSION}-CLEAN"
 USB_DEVICES_PATH = Path("/sys/bus/usb/devices")
@@ -14,6 +15,16 @@ PRIMARY_USB_CONTROLLER = "a600000.ssusb"
 def is_chestnut_usb_id(vendor_id: int, product_id: int, include_bootloader: bool = False) -> bool:
   ids = CHESTNUT_USB_IDS + CHESTNUT_ROM_USB_IDS if include_bootloader else CHESTNUT_USB_IDS
   return (vendor_id, product_id) in ids
+
+
+def is_egpu_usb_id(vendor_id: int, product_id: int) -> bool:
+  return (vendor_id, product_id) in CHESTNUT_USB_IDS + UT3G_DUAL_USB_IDS
+
+
+def is_egpu_usb_device(vendor_id: int, product_id: int, product: str) -> bool:
+  if (vendor_id, product_id) in UT3G_DUAL_USB_IDS:
+    return product.lower().endswith("-ut3g-dual")
+  return is_chestnut_usb_id(vendor_id, product_id) and product == CHESTNUT_USB_PRODUCT
 
 
 def get_usb_topology() -> set[str]:
@@ -101,7 +112,7 @@ def set_usb_state(device_state, devices: list[dict]) -> None:
     entry.linkErrorCount = device["linkErrorCount"]
     entry.usb3Lane = device.get("usb3Lane", "unknown")
 
-    if is_chestnut_usb_id(entry.vendorId, entry.productId):
+    if is_egpu_usb_device(entry.vendorId, entry.productId, entry.product):
       chestnut_present = True
 
   device_state.chestnutPresent = chestnut_present

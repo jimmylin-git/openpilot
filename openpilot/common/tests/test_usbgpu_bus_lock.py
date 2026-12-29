@@ -3,6 +3,7 @@ import threading
 import time
 import unittest
 
+from openpilot.common.hardware.usb import is_egpu_usb_device, is_egpu_usb_id
 from openpilot.common.usbgpu_bus_lock import fcntl, usbgpu_bus_lock
 
 
@@ -12,6 +13,13 @@ def _acquire_lock_in_child(entered):
 
 
 class TestUsbGpuBusLock(unittest.TestCase):
+  def test_ut3g_dual_is_an_egpu(self):
+    self.assertTrue(is_egpu_usb_id(0xADD1, 0x0002))
+    self.assertTrue(is_egpu_usb_device(0xADD1, 0x0002, "custom abcdef12-UT3G-DUAL"))
+    self.assertFalse(is_egpu_usb_device(0xADD1, 0x0002, "unrelated adapter"))
+    self.assertTrue(is_egpu_usb_device(0xADD1, 0x0001, "custom 8516b768-CLEAN"))
+    self.assertFalse(is_egpu_usb_device(0xADD1, 0x0001, "custom old-UT3G-DUAL"))
+
   def test_is_reentrant(self):
     with usbgpu_bus_lock():
       with usbgpu_bus_lock():
