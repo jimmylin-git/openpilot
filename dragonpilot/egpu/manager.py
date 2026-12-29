@@ -133,12 +133,13 @@ class EgpuModelManager:
       req = urllib.request.Request(SUNNYPILOT_CATALOG_URL, headers={"User-Agent": "dragonpilot"})
       with urllib.request.urlopen(req, timeout=10.0) as response:
         sunny = json.loads(response.read())
-      existing = {bundle.get("ref") for bundle in catalog.get("bundles", []) if isinstance(bundle, dict)}
+      catalog_bundles = [bundle for bundle in catalog.get("bundles", []) if isinstance(bundle, dict)]
+      existing = {bundle.get("ref"): index for index, bundle in enumerate(catalog_bundles)}
       sunny_bundles = []
       for bundle in sunny.get("bundles", []) if isinstance(sunny, dict) else []:
         try:
           ref, files = bundle["ref"], bundle["models"]
-          if ref in existing or bundle.get("is_big") is not True or len(files) != 1:
+          if bundle.get("is_big") is not True or len(files) != 1:
             continue
           uri = files[0]["artifact"]["download_uri"]
           oid, url = uri["sha256"], uri["url"]
@@ -150,16 +151,20 @@ class EgpuModelManager:
               size = int(total) if total.isdecimal() else 0
           if len(ref) != 40 or len(oid) != 64 or size <= 0 or not url.startswith(SUNNYPILOT_MODEL_PREFIX):
             continue
-          sunny_bundles.append({
+          sunny_bundle = {
             **bundle,
             "plain_url": url,
             "display_name": str(bundle.get("display_name") or ref[:10]),
             "short_name": str(bundle.get("short_name") or ref[:8]),
-          })
+          }
+          if ref in existing:
+            catalog_bundles[existing[ref]] = {**catalog_bundles[existing[ref]], **sunny_bundle}
+          else:
+            sunny_bundles.append(sunny_bundle)
           pointers[ref] = {"oid": oid, "size": size}
         except (AttributeError, IndexError, KeyError, TypeError, ValueError):
           continue
-      catalog["bundles"] = [*sunny_bundles, *catalog.get("bundles", [])]
+      catalog["bundles"] = [*sunny_bundles, *catalog_bundles]
     except Exception as e:
       cloudlog.warning(f"egpu: sunnypilot-only catalog refresh failed: {e}")
     params.put(JETLINK_CATALOG_PARAM, {**catalog, "pointers": pointers}, block=True)

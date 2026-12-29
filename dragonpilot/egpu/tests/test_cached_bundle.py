@@ -134,6 +134,7 @@ def test_crazy_follows_herizon_sunnypilot_only_catalog():
   constants = (ROOT / "dragonpilot/egpu/constants.py").read_text(encoding="utf-8")
   assert "SUNNYPILOT_CATALOG_URL" in manager
   assert '"plain_url": url' in manager
+  assert "catalog_bundles[existing[ref]]" in manager
   assert 'driving_models_chestnut_v28.json' in constants
 
 
