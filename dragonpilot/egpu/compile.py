@@ -222,7 +222,8 @@ def convert_plain_model_cmd(source: str, out: str, benchmark_runs: int) -> None:
   _atomic_dump(artifact, out, dump_pickle, out_of_band=True)
 
   del run
-  loaded = load_pickle(out, out_of_band=True)
+  with open(out, "rb") as f:
+    loaded = load_pickle(f, out_of_band=True)
   loaded["run"].captured._linear = lower_and_compile(loaded["run"].captured._linear)
   np.testing.assert_equal(benchmark(loaded["run"], **make_inputs()), expected)
 
