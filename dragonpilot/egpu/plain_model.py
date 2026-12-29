@@ -138,5 +138,5 @@ def build(header: dict, blob: memoryview, inputs: dict):
       calls.append(_program(call, bytes(blob[slice(*call["lib"])])).call(*arguments))
     else:
       calls.append(arguments[0].store_call(arguments[1]))
-  linear, held = jit_lower(UOp(Ops.LINEAR, src=tuple(calls)), set(bases), input_uops)
-  return _TinyJit(None, captured=CapturedJit(None, linear, held, names, input_info, {}))
+  linear = jit_lower(UOp(Ops.LINEAR, src=tuple(calls)), set(bases), input_uops)
+  return _TinyJit(None, captured=CapturedJit(None, linear, names, input_info))

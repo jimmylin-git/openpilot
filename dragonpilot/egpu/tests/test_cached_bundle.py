@@ -115,6 +115,7 @@ def test_crazy_catalog_includes_acm_nvidia_plain_model():
   assert 'entry["nbytes"] // dtype.itemsize, dtype' in plain
   assert "vars=(), globals=tuple(call[\"globals\"])" in plain
   assert "UOp.from_buffer(buffer)" in plain
+  assert "CapturedJit(None, linear, names, input_info)" in plain
 
 
 def test_waiting_for_egpu_does_not_lock_compile_ui():
