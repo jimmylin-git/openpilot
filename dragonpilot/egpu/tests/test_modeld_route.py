@@ -38,3 +38,13 @@ def test_cached_runner_uses_v1_cereal_and_finish_callback():
   assert "from openpilot.cereal import log" in source
   assert "from cereal import log" not in source
   assert "after_enqueue is not None" in run_source
+
+
+def test_missing_egpu_checks_usb_before_stale_presence_param():
+  source = (ROOT / "dragonpilot/egpu/bundles.py").read_text(encoding="utf-8")
+  tree = ast.parse(source)
+  route = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "egpu_should_drive")
+  body = ast.unparse(route)
+  assert "present = egpu_present()" in body
+  assert 'if not present:' in body
+  assert 'if not params.get_bool(P_PRESENT)' not in body

@@ -163,12 +163,12 @@ def egpu_should_drive(params: Params) -> bool:
   """Whether the next drive should run modeld_egpu instead of the stock modeld."""
   if not params.get_bool(P_ENABLED) or params.get_bool(P_FAILED):
     return False
-  if not params.get_bool(P_PRESENT):
-    from dragonpilot.egpu.usb import egpu_present
-    present = egpu_present()
+  from dragonpilot.egpu.usb import egpu_present
+  present = egpu_present()
+  if params.get_bool(P_PRESENT) != present:
     params.put_bool(P_PRESENT, present)
-    if not present:
-      return False
+  if not present:
+    return False
   return cached_ready_bundle(params) is not None
 
 
