@@ -100,6 +100,12 @@ def test_unknown_model_command_rejected():
         supervisor.cluster_cmd(0x0088)
 
 
+def test_manager_does_not_start_cluster_without_selected_usb_display():
+    source = (Path(__file__).resolve().parents[5] / "dragonpilot/system/manager/procs/80_cluster.py").read_text(encoding="utf-8")
+    assert "vendor == 0x1CBE and product == product_id" in source
+    assert "product_id is not None and _usb_display_present(product_id)" in source
+
+
 def test_dpegpu_raylib_wheel_and_cache_are_isolated(monkeypatch, tmp_path):
     wheel = tmp_path / "raylib.whl"
     wheel.write_bytes(b"raylib")
@@ -156,6 +162,7 @@ def test_manager_only_runs_cluster_for_tr_modes():
     namespace = {
         "CLUSTER_DISPLAY_MODE_PARAM": cluster_config.CLUSTER_DISPLAY_MODE_PARAM,
         "CLUSTER_DISPLAY_PRODUCT_IDS": cluster_config.CLUSTER_DISPLAY_PRODUCT_IDS,
+        "_usb_display_present": lambda product_id: True,
     }
     module = ast.Module(body=[
         ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0), function,
