@@ -9,8 +9,16 @@ MODELS_DIR = Path(__file__).resolve().parent / 'models'
 
 
 def modeld_pkl_path(chestnut: bool):
-  prefix = 'big_' if chestnut else ''
-  return MODELS_DIR / f'{prefix}driving_tinygrad.pkl'
+  if chestnut:
+    from openpilot.common.params import Params
+    from dragonpilot.egpu.bundles import active_ready, get_active_bundle
+    from dragonpilot.egpu.constants import model_pkl_name, model_root
+
+    bundle = get_active_bundle(Params())
+    if not active_ready(bundle):
+      raise FileNotFoundError("no compiled eGPU model is selected")
+    return Path(model_root()) / model_pkl_name(bundle["sha256"])
+  return MODELS_DIR / 'driving_tinygrad.pkl'
 
 def load_oob(path, chestnut=False):
   from tinygrad import Context
@@ -40,10 +48,11 @@ def wait_for_chestnut(timeout: float = 10.) -> None:
 
 def chestnut_compiled() -> bool:
   try:
-    from dragonpilot.egpu.bundles import cached_bundles
+    from dragonpilot.egpu.bundles import active_ready, get_active_bundle
     from openpilot.common.params import Params
-    if Params().get_bool("dp_egpu_failed"):
+    params = Params()
+    if params.get_bool("dp_egpu_failed"):
       return False
-    return bool(cached_bundles())
+    return active_ready(get_active_bundle(params))
   except Exception:
     return False

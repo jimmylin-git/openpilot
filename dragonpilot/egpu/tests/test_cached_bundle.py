@@ -88,3 +88,11 @@ def test_manager_uses_device_state_instead_of_removed_is_onroad_param():
   assert 'messaging.SubMaster(["modelV2", "deviceState"])' in source
   assert 'self.sm["deviceState"].started' in source
   assert 'get_bool("IsOnroad")' not in source
+
+
+def test_modeld_loads_the_selected_compiled_egpu_bundle():
+  source = (ROOT / "openpilot/selfdrive/modeld/helpers.py").read_text(encoding="utf-8")
+  assert 'get_active_bundle(Params())' in source
+  assert 'active_ready(bundle)' in source
+  assert 'model_pkl_name(bundle["sha256"])' in source
+  assert "big_driving_tinygrad.pkl" not in source
