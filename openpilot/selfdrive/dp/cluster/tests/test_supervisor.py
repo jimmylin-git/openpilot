@@ -174,6 +174,24 @@ def test_manager_only_runs_cluster_for_tr_modes():
             assert namespace["_cluster"](started, params, None) == (mode in (5, 6))
 
 
+def test_cluster_initialization_is_atomic_with_egpu_bus():
+    source = (Path(__file__).resolve().parents[5] / "openpilot/selfdrive/dp/cluster/cluster_usb_display.py").read_text(
+        encoding="utf-8")
+    tree = ast.parse(source)
+    usb_display = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "TuringUsbDisplay")
+    open_method = next(node for node in usb_display.body if isinstance(node, ast.FunctionDef) and node.name == "open")
+    reset_method = next(
+        node for node in usb_display.body if isinstance(node, ast.FunctionDef) and node.name == "_reset_and_reconnect")
+    open_source = ast.unparse(open_method)
+    reset_source = ast.unparse(reset_method)
+    assert "with usbgpu_bus_lock():" in open_source
+    assert open_source.index("self._connect_device()") > open_source.index("with usbgpu_bus_lock():")
+    assert open_source.index("self._initialize_device()") > open_source.index("self._connect_device()")
+    assert "with usbgpu_bus_lock():" in reset_source
+    assert reset_source.index("self.dev.reset()") > reset_source.index("with usbgpu_bus_lock():")
+    assert reset_source.index("self._connect_device()") > reset_source.index("self.dev.reset()")
+
+
 def test_tici_launch_keeps_aux_host_for_turzx_and_grants_usb_access():
     root = Path(__file__).resolve().parents[5]
     launch = (root / "dragonpilot/launch/30_chestnut.sh").read_text(encoding="utf-8")

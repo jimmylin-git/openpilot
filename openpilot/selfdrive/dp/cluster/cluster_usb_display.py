@@ -229,13 +229,14 @@ class TuringUsbDisplay:
         self._cmd_play_h264_chunk = CMD_PLAY_H264_CHUNK
         self._cmd_get_stream_status = CMD_GET_STREAM_STATUS
         self._cmd_stop_stream = CMD_STOP_STREAM
-        self._connect_device()
-        try:
-            self._initialize_device()
-        except RuntimeError:
-            print("USB display did not respond during init; resetting device once...")
-            self._reset_and_reconnect()
-            self._initialize_device()
+        with usbgpu_bus_lock():
+            self._connect_device()
+            try:
+                self._initialize_device()
+            except RuntimeError:
+                print("USB display did not respond during init; resetting device once...")
+                self._reset_and_reconnect()
+                self._initialize_device()
 
     def close(self) -> None:
         if self.dev is None:
@@ -412,18 +413,18 @@ class TuringUsbDisplay:
     def _reset_and_reconnect(self) -> None:
         import usb.util
 
-        if self.dev is not None:
-            try:
-                self.dev.reset()
-            except Exception as exc:
-                print(f"USB reset failed: {exc}")
-            try:
-                with usbgpu_bus_lock():
+        with usbgpu_bus_lock():
+            if self.dev is not None:
+                try:
+                    self.dev.reset()
+                except Exception as exc:
+                    print(f"USB reset failed: {exc}")
+                try:
                     usb.util.dispose_resources(self.dev)
-            except Exception:
-                pass
-        time.sleep(1.5)
-        self._connect_device()
+                except Exception:
+                    pass
+            time.sleep(1.5)
+            self._connect_device()
 
     @staticmethod
     def _exception_indicates_disconnect(exc: BaseException) -> bool:
