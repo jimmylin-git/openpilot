@@ -66,7 +66,7 @@ class EgpuParams:
             "dp_egpu_enabled": True,
             "dp_egpu_present": True,
             "dp_egpu_failed": False,
-            "IsOnroad": True,
+            "IsOffroad": False,
             "ChestnutLoading": True,
             "ChestnutActive": False,
         }
@@ -121,11 +121,18 @@ def test_cluster_uses_low_fps_while_egpu_is_loading_or_active(monkeypatch):
 
 def test_offroad_does_not_wait_for_egpu_start(monkeypatch):
     params = EgpuParams()
-    params.flags["IsOnroad"] = False
+    params.flags["IsOffroad"] = True
     calls = []
     monkeypatch.setattr(supervisor.time, "sleep", calls.append)
     supervisor.wait_for_egpu_startup(params, lambda: False)
     assert calls == []
+
+
+def test_egpu_pacing_uses_declared_params_key():
+    keys = (Path(__file__).resolve().parents[5] / "openpilot/common/params_keys.h").read_text(encoding="utf-8")
+    source = Path(supervisor.__file__).read_text(encoding="utf-8")
+    assert '"IsOffroad"' in keys
+    assert '"IsOnroad"' not in source
 
 
 def test_transfer_mode_changes_with_egpu_state():

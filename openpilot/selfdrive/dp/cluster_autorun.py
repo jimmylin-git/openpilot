@@ -144,7 +144,7 @@ def heartbeat_expired(path: Path, started: float, now: float) -> bool:
 
 
 def wait_for_egpu_startup(params, stopping) -> None:
-    if not param_bool(params, "IsOnroad"):
+    if param_bool(params, "IsOffroad"):
         return
     if not param_bool(params, "dp_egpu_enabled") or not param_bool(params, "dp_egpu_present"):
         return
