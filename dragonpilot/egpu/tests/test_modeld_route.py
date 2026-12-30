@@ -43,6 +43,7 @@ def test_cached_runner_uses_v1_cereal_and_finish_callback():
   assert "result = self._run(bufs, transforms, inputs)" in run_source
   assert "model output not finite" in source
   assert run_source.index("after_enqueue()") > run_source.index("with usbgpu_bus_lock():")
+  assert "with usbgpu_bus_lock():\n          self.reset()" in source
 
 
 def test_external_egpu_initialization_excludes_cluster_usb_transfers():
@@ -71,6 +72,9 @@ def test_hardwared_chestnut_io_uses_egpu_bus_lock():
   flash_source = ast.unparse(flash)
   assert "with usbgpu_bus_lock():" in flash_source
   assert flash_source.index("subprocess.run") > flash_source.index("with usbgpu_bus_lock():")
+  flashing = next(node for node in chestnut.body if isinstance(node, ast.FunctionDef) and node.name == "flashing")
+  assert "STARTUP_TIMEOUT" not in ast.unparse(flashing)
+  assert "timeout=CHESTNUT_FLASH_TIMEOUT" in flash_source
 
 
 def test_compile_and_pcie_probe_exclude_cluster_usb_traffic():

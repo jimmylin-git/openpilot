@@ -39,6 +39,7 @@ TEMP_TAU = 5.   # 5s time constant
 DISCONNECT_TIMEOUT = 5.  # wait 5 seconds before going offroad after disconnect so you get an alert
 PANDA_STATES_TIMEOUT = round(1000 / SERVICE_LIST['pandaStates'].frequency * 1.5)  # 1.5x the expected pandaState frequency
 ONROAD_CYCLE_TIME = 1  # seconds to wait offroad after requesting an onroad cycle
+CHESTNUT_FLASH_TIMEOUT = 30.
 
 LITE = os.getenv("LITE")
 
@@ -46,7 +47,6 @@ class Chestnut:
   # flash before going onroad, modeld ignores chestnut until the product string matches
   MAX_ATTEMPTS = 3
   RETRY_INTERVAL = 20.
-  STARTUP_TIMEOUT = 30.
 
   def __init__(self):
     self.thread: threading.Thread | None = None
@@ -57,7 +57,7 @@ class Chestnut:
 
   @property
   def flashing(self) -> bool:
-    return self.thread is not None and self.thread.is_alive() and time.monotonic() - self.last_attempt < self.STARTUP_TIMEOUT
+    return self.thread is not None and self.thread.is_alive()
 
   @property
   def failed(self) -> bool:
@@ -65,8 +65,14 @@ class Chestnut:
 
   def flash(self) -> None:
     with usbgpu_bus_lock():
-      ret = subprocess.run(["sudo", sys.executable, os.path.join(BASEDIR, "openpilot/system/hardware/chestnut/flash.py"), CHESTNUT_FW_VERSION],
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+      try:
+        ret = subprocess.run(["sudo", sys.executable, os.path.join(BASEDIR, "openpilot/system/hardware/chestnut/flash.py"), CHESTNUT_FW_VERSION],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, timeout=CHESTNUT_FLASH_TIMEOUT)
+      except subprocess.TimeoutExpired as e:
+        output = (e.stdout or b"") if isinstance(e.stdout, bytes) else str(e.stdout or "")
+        cloudlog.event("chestnut flash timed out", timeout=CHESTNUT_FLASH_TIMEOUT, output=str(output)[-1000:], error=True)
+        self.flashed = False
+        return
     cloudlog.event("chestnut flash done", returncode=ret.returncode, output=ret.stdout[-1000:], error=ret.returncode != 0)
     self.flashed = ret.returncode == 0
 

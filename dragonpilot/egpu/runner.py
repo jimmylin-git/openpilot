@@ -143,7 +143,8 @@ class EgpuModelState:
           cloudlog.exception(f"egpu: inference failed during {self.stage} (warmup={self._warming_up})")
           raise
         cloudlog.warning("egpu: non-finite model output; resetting state and retrying once")
-        self.reset()
+        with usbgpu_bus_lock():
+          self.reset()
       except Exception:
         cloudlog.exception(f"egpu: inference failed during {self.stage} (warmup={self._warming_up})")
         raise
