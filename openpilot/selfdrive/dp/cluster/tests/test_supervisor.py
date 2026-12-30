@@ -205,9 +205,12 @@ def test_tici_launch_keeps_aux_host_for_turzx_and_grants_usb_access():
     assert 'display_mode" = "6"' in launch
     assert "1cbe:0092" in launch and "1cbe:0123" in launch
     assert "echo host" in launch
-    assert "/sys/class/usbpd/usbpd0/hard_reset" not in launch
+    assert 'if [ "$cable_connected" = "1" ] && [ -e "$pd_reset" ]; then' in launch
+    recovery = launch.index("recovering USB-PD host role once")
+    assert launch.index('add1:0001|3801:0001|add1:0002|174c:2464|174c:2463|1cbe:0092|1cbe:0123') < recovery
+    assert launch.index('local cable_connected=0') < launch.index("if [ \"$cable_connected\" = \"1\" ]")
     assert 'if [ "$(cat "$mode" 2>/dev/null)" = "host" ]; then' not in launch
-    assert launch.count("echo none") == 1
+    assert launch.count("echo none") == 2
     assert 'idVendor}=="1cbe"' in panda_launch
     assert 'idProduct}=="0092"' in panda_launch
     assert 'idProduct}=="0123"' in panda_launch

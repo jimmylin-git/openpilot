@@ -26,6 +26,30 @@ set_chestnut_hw() {
     echo "Selected aux USB device; keeping USB-C port in host mode"
     echo host | sudo tee "$mode" >/dev/null 2>&1
     fix_panda_usb_perms
+    for _ in $(seq 1 10); do
+      sleep 0.5
+      fix_panda_usb_perms
+      if lsusb 2>/dev/null | grep -qiE \
+        'add1:0001|3801:0001|add1:0002|174c:2464|174c:2463|1cbe:0092|1cbe:0123'; then
+        return 0
+      fi
+    done
+
+    # Do not disturb a normal enumeration. Recover only an attached cable whose
+    # host role stayed empty, otherwise both TURZX and Chestnut are invisible.
+    local cc_orientation="/sys/class/power_supply/usb/typec_cc_orientation"
+    local cable_connected=0
+    [ -r "$cc_orientation" ] && [ "$(cat "$cc_orientation" 2>/dev/null)" != "0" ] && cable_connected=1
+    [ "$(cat /sys/class/power_supply/usb/online 2>/dev/null)" = "1" ] && cable_connected=1
+    local pd_reset="/sys/class/usbpd/usbpd0/hard_reset"
+    if [ "$cable_connected" = "1" ] && [ -e "$pd_reset" ]; then
+      echo "Aux cable detected without USB devices; recovering USB-PD host role once"
+      echo 1 | sudo timeout -k 1s 5s tee "$pd_reset" >/dev/null 2>&1 || true
+      sleep 2
+      echo none | sudo tee "$mode" >/dev/null 2>&1
+      sleep 1
+      echo host | sudo tee "$mode" >/dev/null 2>&1
+    fi
     return 0
   fi
 
