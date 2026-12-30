@@ -25,6 +25,9 @@ DEFAULT_LOG_PATH = "/tmp/cluster.log"
 LOG_MAX_BYTES = 5 * 1024 * 1024
 RESTART_DELAY_S = 5.0
 DEFAULT_FPS = "20"
+EGPU_FPS = "5"
+EGPU_STARTUP_TIMEOUT_S = 60.0
+EGPU_STABILITY_DELAY_S = 10.0
 STARTUP_TIMEOUT_S = 90.0
 HEARTBEAT_TIMEOUT_S = 30.0
 DPEGPU_RAYLIB_SHA256 = "7c6b2d4a016fdfb232559d2b505032e32f94dbe3813a48080b6d81c5b42ffa13"
@@ -71,12 +74,19 @@ def cluster_env() -> dict[str, str]:
     return env
 
 
-def cluster_fps() -> str:
+def param_bool(params, key: str) -> bool:
+    get_bool = getattr(params, "get_bool", None)
+    return bool(get_bool(key)) if get_bool is not None else False
+
+
+def cluster_fps(params=None) -> str:
+    if params is not None and (param_bool(params, "ChestnutLoading") or param_bool(params, "ChestnutActive")):
+        return EGPU_FPS
     # Keep the autorun HUD at the same 20 FPS as the renderer/encoder defaults.
     return os.environ.get("CLUSTER_FPS", "").strip() or DEFAULT_FPS
 
 
-def cluster_cmd(product_id: int) -> list[str]:
+def cluster_cmd(product_id: int, params=None) -> list[str]:
     if product_id not in CLUSTER_DISPLAY_PRODUCT_IDS.values():
         raise ValueError(f"Unsupported cluster USB product ID: {product_id:#06x}")
     return [
@@ -89,7 +99,7 @@ def cluster_cmd(product_id: int) -> list[str]:
         "--usb-product-id",
         hex(product_id),
         "--fps",
-        cluster_fps(),
+        cluster_fps(params),
         "--theme",
         "auto",
     ]
@@ -133,6 +143,24 @@ def heartbeat_expired(path: Path, started: float, now: float) -> bool:
     return now - max(started, last_progress) >= HEARTBEAT_TIMEOUT_S
 
 
+def wait_for_egpu_startup(params, stopping) -> None:
+    if not param_bool(params, "dp_egpu_enabled") or not param_bool(params, "dp_egpu_present"):
+        return
+    if param_bool(params, "dp_egpu_failed") or params.get("dp_egpu_bundle") is None:
+        return
+
+    started = time.monotonic()
+    while not stopping() and not param_bool(params, "dp_egpu_failed"):
+        if param_bool(params, "ChestnutActive"):
+            deadline = time.monotonic() + EGPU_STABILITY_DELAY_S
+            while not stopping() and time.monotonic() < deadline and not param_bool(params, "dp_egpu_failed"):
+                time.sleep(0.2)
+            return
+        if time.monotonic() - started >= EGPU_STARTUP_TIMEOUT_S:
+            return
+        time.sleep(0.2)
+
+
 def main() -> None:
     from openpilot.common.params import Params
 
@@ -165,9 +193,11 @@ def main() -> None:
                 if product_id is None:
                     time.sleep(0.5)
                     continue
+                wait_for_egpu_startup(params, lambda: stopping)
                 heartbeat.unlink(missing_ok=True)
                 _log(log_file, f"starting selected USB display pid={product_id:#06x}")
-                child = subprocess.Popen(cluster_cmd(product_id), env=env, stdout=log_file, stderr=subprocess.STDOUT)
+                child = subprocess.Popen(
+                    cluster_cmd(product_id, params), env=env, stdout=log_file, stderr=subprocess.STDOUT)
                 started = time.monotonic()
                 while not stopping and child.poll() is None:
                     if selected_product_id() != product_id:

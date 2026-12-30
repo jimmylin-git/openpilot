@@ -60,6 +60,64 @@ def test_partial_heartbeat_uses_bounded_startup_grace(tmp_path):
     assert supervisor.heartbeat_expired(heartbeat, 100, 190)
 
 
+class EgpuParams:
+    def __init__(self):
+        self.flags = {
+            "dp_egpu_enabled": True,
+            "dp_egpu_present": True,
+            "dp_egpu_failed": False,
+            "ChestnutLoading": True,
+            "ChestnutActive": False,
+        }
+        self.values = {"dp_egpu_bundle": {"ref": "ready"}}
+
+    def get_bool(self, key):
+        return self.flags.get(key, False)
+
+    def get(self, key):
+        return self.values.get(key)
+
+
+def test_egpu_startup_waits_for_model_then_stability(monkeypatch):
+    params = EgpuParams()
+    now = [0.0]
+    monkeypatch.setattr(supervisor.time, "monotonic", lambda: now[0])
+
+    def sleep(seconds):
+        now[0] += seconds
+        if now[0] >= 1.0:
+            params.flags["ChestnutLoading"] = False
+            params.flags["ChestnutActive"] = True
+
+    monkeypatch.setattr(supervisor.time, "sleep", sleep)
+    supervisor.wait_for_egpu_startup(params, lambda: False)
+    assert now[0] >= supervisor.EGPU_STABILITY_DELAY_S + 1.0
+    assert now[0] < supervisor.EGPU_STABILITY_DELAY_S + 1.2
+
+
+def test_egpu_startup_wait_is_bounded_and_failure_immediate(monkeypatch):
+    params = EgpuParams()
+    now = [0.0]
+    monkeypatch.setattr(supervisor.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(supervisor.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
+    supervisor.wait_for_egpu_startup(params, lambda: False)
+    assert now[0] >= supervisor.EGPU_STARTUP_TIMEOUT_S
+
+    params.flags["dp_egpu_failed"] = True
+    before = now[0]
+    supervisor.wait_for_egpu_startup(params, lambda: False)
+    assert now[0] == before
+
+
+def test_cluster_uses_low_fps_while_egpu_is_loading_or_active(monkeypatch):
+    params = EgpuParams()
+    monkeypatch.delenv("CLUSTER_FPS", raising=False)
+    assert supervisor.cluster_fps(params) == "5"
+    params.flags["ChestnutLoading"] = False
+    params.flags["ChestnutActive"] = False
+    assert supervisor.cluster_fps(params) == "20"
+
+
 @pytest.mark.parametrize("hung", [False, True])
 def test_stop_escalates_with_bounded_waits(hung):
     child = Child(hung=hung)
@@ -85,7 +143,7 @@ def test_departure_feature_is_absent():
 @pytest.mark.parametrize("mode,product_id", [(5, 0x0092), (6, 0x0123)])
 def test_selected_model_command(mode, product_id):
     assert cluster_config.CLUSTER_DISPLAY_PRODUCT_IDS[mode] == product_id
-    command = supervisor.cluster_cmd(product_id)
+    command = supervisor.cluster_cmd(product_id, EgpuParams())
     for option, expected in (("--input", "live"), ("--output", "usb"),
                              ("--usb-product-id", hex(product_id))):
         assert command[command.index(option) + 1] == expected
@@ -93,6 +151,7 @@ def test_selected_model_command(mode, product_id):
     assert "--usb-h264-backend" not in command
     assert "--width" not in command
     assert "--height" not in command
+    assert command[command.index("--fps") + 1] == "5"
 
 
 def test_unknown_model_command_rejected():
