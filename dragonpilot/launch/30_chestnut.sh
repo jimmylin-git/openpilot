@@ -24,20 +24,6 @@ set_chestnut_hw() {
   # after startup so devices can enumerate and survive later hotplug.
   if [ "$display_mode" = "5" ] || [ "$display_mode" = "6" ]; then
     echo "Selected aux USB device; keeping USB-C port in host mode"
-    # Restarting openpilot can leave the DWC3 controller in host mode while
-    # the USB-PD role is still UFP. Negotiate DFP/source before recreating the
-    # host controller, otherwise the display never attaches to xHCI.
-    local pd_reset="/sys/class/usbpd/usbpd0/hard_reset"
-    if [ -e "$pd_reset" ]; then
-      echo 1 | sudo timeout -k 1s 5s tee "$pd_reset" >/dev/null 2>&1 || true
-      sleep 2
-    fi
-    # Recreate the host controller when restarting openpilot without rebooting
-    # AGNOS; otherwise an already-enumerated TURZX can stay absent from lsusb.
-    if [ "$(cat "$mode" 2>/dev/null)" = "host" ]; then
-      echo none | sudo tee "$mode" >/dev/null 2>&1
-      sleep 2
-    fi
     echo host | sudo tee "$mode" >/dev/null 2>&1
     fix_panda_usb_perms
     return 0
