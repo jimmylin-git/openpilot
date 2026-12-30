@@ -44,6 +44,16 @@ def test_cached_runner_uses_v1_cereal_and_finish_callback():
   assert "model output not finite" in source
 
 
+def test_external_egpu_initialization_excludes_cluster_usb_transfers():
+  source = (ROOT / "dragonpilot/egpu/modeld_egpu.py").read_text(encoding="utf-8")
+  tree = ast.parse(source)
+  loader = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == "make_loader")
+  body = ast.unparse(loader)
+  assert "with usbgpu_bus_lock():" in body
+  assert body.index("m = EgpuModelState") > body.index("with usbgpu_bus_lock():")
+  assert body.index("m.warmup()") > body.index("m = EgpuModelState")
+
+
 def test_missing_egpu_checks_usb_before_stale_presence_param():
   source = (ROOT / "dragonpilot/egpu/bundles.py").read_text(encoding="utf-8")
   tree = ast.parse(source)

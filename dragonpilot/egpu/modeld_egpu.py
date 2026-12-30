@@ -33,6 +33,7 @@ os.environ.setdefault('AM_POWER_LIMIT', '100')
 from setproctitle import setproctitle
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
+from openpilot.common.usbgpu_bus_lock import usbgpu_bus_lock
 from dragonpilot.egpu.bundles import get_active_bundle, active_ready
 from dragonpilot.egpu.constants import P_LOADING, P_RUNNING, P_FAILED, BIG_MODEL_TIMEOUT, PCIE_WAIT, model_root, model_pkl_name, warp_pkl_name
 
@@ -69,8 +70,9 @@ def make_loader(params: Params):
     def load():
       try:
         st = time.monotonic()
-        m = EgpuModelState(cam_w, cam_h, bundle, model_pkl, warp_pkl)
-        m.warmup()
+        with usbgpu_bus_lock():
+          m = EgpuModelState(cam_w, cam_h, bundle, model_pkl, warp_pkl)
+          m.warmup()
         result['model'] = m
         cloudlog.warning(f"egpu: {bundle['short_name']} ({m.layout}) loaded in {time.monotonic() - st:.1f}s")
       except Exception as e:
