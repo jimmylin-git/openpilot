@@ -5,6 +5,7 @@ import usb1
 import openpilot.cereal.messaging as messaging
 from openpilot.cereal.services import SERVICE_LIST
 from openpilot.common.hardware.usb import CHESTNUT_USB_PRODUCT, get_usb_state, is_chestnut_usb_id
+from openpilot.common.usbgpu_bus_lock import usbgpu_bus_lock
 
 
 def read_chestnut_state(handle, gpu_state=None):
@@ -12,14 +13,15 @@ def read_chestnut_state(handle, gpu_state=None):
   if gpu_state is not None:
     msg.chestnutState = gpu_state
   state = msg.chestnutState
-  try:
-    raw = handle.controlRead(0xC0, 0xC0, 0, 0, 5, timeout=100)
-    state.supplyVoltage, state.supplyCurrent, state.supplyFault = struct.unpack('<Hh?', bytes(raw))
-    raw = handle.controlRead(0xC0, 0xE4, 0xB450, 0, 1, timeout=100)
-    state.pcieLtssm, = struct.unpack('B', bytes(raw))
-    msg.valid = True
-  except (usb1.USBError, struct.error):
-    msg.valid = False
+  with usbgpu_bus_lock():
+    try:
+      raw = handle.controlRead(0xC0, 0xC0, 0, 0, 5, timeout=100)
+      state.supplyVoltage, state.supplyCurrent, state.supplyFault = struct.unpack('<Hh?', bytes(raw))
+      raw = handle.controlRead(0xC0, 0xE4, 0xB450, 0, 1, timeout=100)
+      state.pcieLtssm, = struct.unpack('B', bytes(raw))
+      msg.valid = True
+    except (usb1.USBError, struct.error):
+      msg.valid = False
   return msg
 
 

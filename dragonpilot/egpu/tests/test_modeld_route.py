@@ -42,6 +42,7 @@ def test_cached_runner_uses_v1_cereal_and_finish_callback():
   assert "usbgpu_bus_lock()" in source
   assert "result = self._run(bufs, transforms, inputs)" in run_source
   assert "model output not finite" in source
+  assert run_source.index("after_enqueue()") > run_source.index("with usbgpu_bus_lock():")
 
 
 def test_external_egpu_initialization_excludes_cluster_usb_transfers():
@@ -52,6 +53,24 @@ def test_external_egpu_initialization_excludes_cluster_usb_transfers():
   assert "with usbgpu_bus_lock():" in body
   assert body.index("m = EgpuModelState") > body.index("with usbgpu_bus_lock():")
   assert body.index("m.warmup()") > body.index("m = EgpuModelState")
+
+
+def test_hardwared_chestnut_io_uses_egpu_bus_lock():
+  monitoring = (ROOT / "openpilot/system/hardware/chestnut/monitoring.py").read_text(encoding="utf-8")
+  monitoring_tree = ast.parse(monitoring)
+  read_state = next(
+    node for node in monitoring_tree.body if isinstance(node, ast.FunctionDef) and node.name == "read_chestnut_state")
+  read_source = ast.unparse(read_state)
+  assert "with usbgpu_bus_lock():" in read_source
+  assert read_source.index("handle.controlRead") > read_source.index("with usbgpu_bus_lock():")
+
+  hardwared = (ROOT / "openpilot/system/hardware/hardwared.py").read_text(encoding="utf-8")
+  hardware_tree = ast.parse(hardwared)
+  chestnut = next(node for node in hardware_tree.body if isinstance(node, ast.ClassDef) and node.name == "Chestnut")
+  flash = next(node for node in chestnut.body if isinstance(node, ast.FunctionDef) and node.name == "flash")
+  flash_source = ast.unparse(flash)
+  assert "with usbgpu_bus_lock():" in flash_source
+  assert flash_source.index("subprocess.run") > flash_source.index("with usbgpu_bus_lock():")
 
 
 def test_missing_egpu_checks_usb_before_stale_presence_param():

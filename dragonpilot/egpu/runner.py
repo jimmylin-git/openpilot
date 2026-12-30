@@ -135,8 +135,8 @@ class EgpuModelState:
       try:
         with usbgpu_bus_lock():
           result = self._run(bufs, transforms, inputs)
-        if after_enqueue is not None:
-          after_enqueue()
+          if after_enqueue is not None:
+            after_enqueue()
         break
       except RuntimeError as exc:
         if "model output not finite" not in str(exc) or attempt:
