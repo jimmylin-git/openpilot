@@ -112,3 +112,11 @@ def test_missing_egpu_checks_usb_before_stale_presence_param():
   assert "present = egpu_present()" in body
   assert 'if not present:' in body
   assert 'if not params.get_bool(P_PRESENT)' not in body
+
+
+def test_route_retries_one_cold_start_failure_after_delay():
+  source = (ROOT / "dragonpilot/egpu/bundles.py").read_text(encoding="utf-8")
+  assert "self._attempts < 2" in source
+  assert "params.put_bool(P_FAILED, False, block=True)" in source
+  assert "time.monotonic() - self._failed_at < self.retry_delay()" in source
+  assert "return 15.0" in source

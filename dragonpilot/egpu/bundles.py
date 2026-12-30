@@ -1,5 +1,6 @@
 """eGPU catalog, ONNX pointer, compiled cache and one-way fallback routing."""
 import os
+import time
 from pathlib import Path
 
 from openpilot.common.params import Params
@@ -181,15 +182,33 @@ class EgpuRoute:
   """
   def __init__(self):
     self._latched: bool | None = None
+    self._attempts = 0
+    self._failed_at: float | None = None
+
+  @staticmethod
+  def retry_delay() -> float:
+    return 15.0
 
   def update(self, started: bool, params: Params) -> bool:
     if not started:
       self._latched = None
+      self._attempts = 0
+      self._failed_at = None
       return False
     if self._latched is None:
+      if self._failed_at is not None:
+        if time.monotonic() - self._failed_at < self.retry_delay():
+          return False
+        params.put_bool(P_FAILED, False, block=True)
+        self._failed_at = None
       self._latched = egpu_should_drive(params)
+      if self._latched:
+        self._attempts += 1
     elif self._latched and params.get_bool(P_FAILED):
       self._latched = False
+      if self._attempts < 2:
+        self._failed_at = time.monotonic()
+        self._latched = None
     return self._latched
 
 
