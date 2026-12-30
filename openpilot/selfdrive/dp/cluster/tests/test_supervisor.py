@@ -190,6 +190,10 @@ def test_cluster_initialization_is_atomic_with_egpu_bus():
     assert "with usbgpu_bus_lock():" in reset_source
     assert reset_source.index("self.dev.reset()") > reset_source.index("with usbgpu_bus_lock():")
     assert reset_source.index("self._connect_device()") > reset_source.index("self.dev.reset()")
+    scan = next(
+        node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "find_supported_usb_product")
+    scan_source = ast.unparse(scan)
+    assert scan_source.index("usb.core.find") > scan_source.index("with usbgpu_bus_lock():")
 
 
 def test_tici_launch_keeps_aux_host_for_turzx_and_grants_usb_access():

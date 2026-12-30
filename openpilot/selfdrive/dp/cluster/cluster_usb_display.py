@@ -113,14 +113,15 @@ def find_supported_usb_product(expected_product_id: int | None = None) -> int | 
         return None
 
     product_ids = [expected_product_id] if expected_product_id is not None else list(TURZX_USB_PRODUCT_IDS)
-    for product_id in product_ids:
-        try:
-            dev = usb.core.find(idVendor=TURZX_USB_VENDOR_ID, idProduct=product_id)
-        except Exception as exc:
-            print(f"TURZX USB scan failed for pid=0x{product_id:04x}: {exc}", flush=True)
-            return None
-        if dev is not None:
-            return product_id
+    with usbgpu_bus_lock():
+        for product_id in product_ids:
+            try:
+                dev = usb.core.find(idVendor=TURZX_USB_VENDOR_ID, idProduct=product_id)
+            except Exception as exc:
+                print(f"TURZX USB scan failed for pid=0x{product_id:04x}: {exc}", flush=True)
+                return None
+            if dev is not None:
+                return product_id
     return None
 
 
