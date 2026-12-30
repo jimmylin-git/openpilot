@@ -76,7 +76,8 @@ def test_hardwared_chestnut_io_uses_egpu_bus_lock():
   assert flash_source.index("subprocess.run") > flash_source.index("with usbgpu_bus_lock():")
   flashing = next(node for node in chestnut.body if isinstance(node, ast.FunctionDef) and node.name == "flashing")
   assert "STARTUP_TIMEOUT" not in ast.unparse(flashing)
-  assert "timeout=CHESTNUT_FLASH_TIMEOUT" in flash_source
+  assert "timeout=CHESTNUT_FLASH_TIMEOUT + 10.0" in flash_source
+  assert "'sudo', 'timeout', '-k', '5s'" in flash_source
 
 
 def test_compile_and_pcie_probe_exclude_cluster_usb_traffic():

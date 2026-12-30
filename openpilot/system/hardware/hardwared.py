@@ -66,8 +66,10 @@ class Chestnut:
   def flash(self) -> None:
     with usbgpu_bus_lock():
       try:
-        ret = subprocess.run(["sudo", sys.executable, os.path.join(BASEDIR, "openpilot/system/hardware/chestnut/flash.py"), CHESTNUT_FW_VERSION],
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, timeout=CHESTNUT_FLASH_TIMEOUT)
+        ret = subprocess.run(["sudo", "timeout", "-k", "5s", f"{CHESTNUT_FLASH_TIMEOUT:.0f}s", sys.executable,
+                              os.path.join(BASEDIR, "openpilot/system/hardware/chestnut/flash.py"), CHESTNUT_FW_VERSION],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
+                             timeout=CHESTNUT_FLASH_TIMEOUT + 10.)
       except subprocess.TimeoutExpired as e:
         output = (e.stdout or b"") if isinstance(e.stdout, bytes) else str(e.stdout or "")
         cloudlog.event("chestnut flash timed out", timeout=CHESTNUT_FLASH_TIMEOUT, output=str(output)[-1000:], error=True)
