@@ -66,6 +66,7 @@ class EgpuParams:
             "dp_egpu_enabled": True,
             "dp_egpu_present": True,
             "dp_egpu_failed": False,
+            "IsOnroad": True,
             "ChestnutLoading": True,
             "ChestnutActive": False,
         }
@@ -116,6 +117,23 @@ def test_cluster_uses_low_fps_while_egpu_is_loading_or_active(monkeypatch):
     params.flags["ChestnutLoading"] = False
     params.flags["ChestnutActive"] = False
     assert supervisor.cluster_fps(params) == "20"
+
+
+def test_offroad_does_not_wait_for_egpu_start(monkeypatch):
+    params = EgpuParams()
+    params.flags["IsOnroad"] = False
+    calls = []
+    monkeypatch.setattr(supervisor.time, "sleep", calls.append)
+    supervisor.wait_for_egpu_startup(params, lambda: False)
+    assert calls == []
+
+
+def test_transfer_mode_changes_with_egpu_state():
+    params = EgpuParams()
+    assert supervisor.cluster_transfer_mode(params) == (True, "5")
+    params.flags["ChestnutLoading"] = False
+    params.flags["ChestnutActive"] = False
+    assert supervisor.cluster_transfer_mode(params) == (False, "20")
 
 
 @pytest.mark.parametrize("hung", [False, True])

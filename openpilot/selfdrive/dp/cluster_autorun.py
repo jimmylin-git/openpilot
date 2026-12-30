@@ -144,6 +144,8 @@ def heartbeat_expired(path: Path, started: float, now: float) -> bool:
 
 
 def wait_for_egpu_startup(params, stopping) -> None:
+    if not param_bool(params, "IsOnroad"):
+        return
     if not param_bool(params, "dp_egpu_enabled") or not param_bool(params, "dp_egpu_present"):
         return
     if param_bool(params, "dp_egpu_failed") or params.get("dp_egpu_bundle") is None:
@@ -159,6 +161,12 @@ def wait_for_egpu_startup(params, stopping) -> None:
         if time.monotonic() - started >= EGPU_STARTUP_TIMEOUT_S:
             return
         time.sleep(0.2)
+
+
+def cluster_transfer_mode(params) -> tuple[bool, str]:
+    loading = param_bool(params, "ChestnutLoading")
+    active = param_bool(params, "ChestnutActive")
+    return loading or active, EGPU_FPS if loading or active else cluster_fps(params)
 
 
 def main() -> None:
@@ -195,6 +203,7 @@ def main() -> None:
                     continue
                 wait_for_egpu_startup(params, lambda: stopping)
                 heartbeat.unlink(missing_ok=True)
+                _, fps = cluster_transfer_mode(params)
                 _log(log_file, f"starting selected USB display pid={product_id:#06x}")
                 child = subprocess.Popen(
                     cluster_cmd(product_id, params), env=env, stdout=log_file, stderr=subprocess.STDOUT)
@@ -202,6 +211,10 @@ def main() -> None:
                 while not stopping and child.poll() is None:
                     if selected_product_id() != product_id:
                         _log(log_file, "display mode changed; stopping current HUD")
+                        break
+                    _, next_fps = cluster_transfer_mode(params)
+                    if next_fps != fps:
+                        _log(log_file, f"eGPU transfer mode changed; restarting cluster at {next_fps} FPS")
                         break
                     if heartbeat_expired(heartbeat, started, time.monotonic()):
                         _log(log_file, "HUD progress timed out; terminating and restarting")
