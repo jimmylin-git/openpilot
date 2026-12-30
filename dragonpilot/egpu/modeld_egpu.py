@@ -85,6 +85,10 @@ def make_loader(params: Params):
     if 'model' not in result:
       raise RuntimeError(f"load failed: {result.get('error', f'timeout {BIG_MODEL_TIMEOUT}s')}")
 
+    # Warmup is complete. Switch the manager watchdog to its short running-output
+    # deadline so a stalled first real camera inference fails over promptly.
+    params.put_bool(P_LOADING, False)
+    params.put_bool(P_RUNNING, True)
     return result['model']
   return loader
 

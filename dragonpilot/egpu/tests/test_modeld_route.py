@@ -54,6 +54,8 @@ def test_external_egpu_initialization_excludes_cluster_usb_transfers():
   assert "with usbgpu_bus_lock():" in body
   assert body.index("m = EgpuModelState") > body.index("with usbgpu_bus_lock():")
   assert body.index("m.warmup()") > body.index("m = EgpuModelState")
+  assert body.index("params.put_bool(P_LOADING, False)") > body.index("t.join(BIG_MODEL_TIMEOUT)")
+  assert body.index("params.put_bool(P_RUNNING, True)") > body.index("t.join(BIG_MODEL_TIMEOUT)")
 
 
 def test_hardwared_chestnut_io_uses_egpu_bus_lock():
