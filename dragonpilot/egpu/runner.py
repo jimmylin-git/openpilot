@@ -34,6 +34,7 @@ from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, get_curvature_from_plan, smooth_value
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
+from openpilot.common.usbgpu_bus_lock import usbgpu_bus_lock
 
 STATEFUL_FRAME = 'new_img'
 DRIVING_OUTPUT = 'outputs'
@@ -130,13 +131,21 @@ class EgpuModelState:
 
   def run(self, bufs, transforms: dict[str, np.ndarray], inputs: dict[str, np.ndarray],
           after_enqueue: Callable[[], None] | None = None) -> dict[str, np.ndarray]:
-    try:
-      result = self._run(bufs, transforms, inputs)
-      if after_enqueue is not None:
-        after_enqueue()
-    except Exception:
-      cloudlog.exception(f"egpu: inference failed during {self.stage} (warmup={self._warming_up})")
-      raise
+    for attempt in range(2):
+      try:
+        result = self._run(bufs, transforms, inputs)
+        if after_enqueue is not None:
+          after_enqueue()
+        break
+      except RuntimeError as exc:
+        if "model output not finite" not in str(exc) or attempt:
+          cloudlog.exception(f"egpu: inference failed during {self.stage} (warmup={self._warming_up})")
+          raise
+        cloudlog.warning("egpu: non-finite model output; resetting state and retrying once")
+        self.reset()
+      except Exception:
+        cloudlog.exception(f"egpu: inference failed during {self.stage} (warmup={self._warming_up})")
+        raise
     if not self._warming_up:
       self._first_frame = False
     return result
@@ -169,12 +178,15 @@ class EgpuModelState:
     self.npy['action_t'][...] = np.asarray(inputs['action_t']).reshape(self.npy['action_t'].shape)
 
     self._set_stage("AMD input upload")
-    self.input_device.copy_from(self.input_host)
-    self._set_stage("AMD inference")
-    self.run_model(output_buffers=self.outputs, **self.inputs)
-
-    self._set_stage("AMD output readback")
-    model_output = self.outputs[DRIVING_OUTPUT].numpy().reshape(-1)
+    # TURZX and the eGPU share the host-side USB/PD topology. Serialize the
+    # complete DMA cycle, not just queue submission, so display transfers
+    # cannot interleave with model input/output on the ASM bridge.
+    with usbgpu_bus_lock():
+      self.input_device.copy_from(self.input_host)
+      self._set_stage("AMD inference")
+      self.run_model(output_buffers=self.outputs, **self.inputs)
+      self._set_stage("AMD output readback")
+      model_output = self.outputs[DRIVING_OUTPUT].numpy().reshape(-1)
     if not np.all(np.isfinite(model_output)):
       raise RuntimeError("egpu: model output not finite")
     if self.layout == 'queued':
