@@ -35,16 +35,10 @@ set_chestnut_hw() {
       fi
     done
 
-    # External-powered hubs may not assert CC or USB-PD online on this board,
-    # so those signals cannot distinguish "hub attached" from "port idle".
-    # Recover once after an empty selected-display host controller, not on a
-    # controller where either selected device enumerated.
-    local pd_reset="/sys/class/usbpd/usbpd0/hard_reset"
+    # External-powered hubs may not assert CC or USB-PD online on this board.
+    # Recreate only DWC3 once after an empty host controller. Do not hard-reset
+    # USB-PD: on C3XL that disconnects the Type-C partner before it can enumerate.
     echo "Selected aux devices still absent; re-enumerating USB host role once"
-    if [ -e "$pd_reset" ]; then
-      echo 1 | sudo timeout -k 1s 5s tee "$pd_reset" >/dev/null 2>&1 || true
-      sleep 2
-    fi
     echo none | sudo tee "$mode" >/dev/null 2>&1
     sleep 1
     echo host | sudo tee "$mode" >/dev/null 2>&1

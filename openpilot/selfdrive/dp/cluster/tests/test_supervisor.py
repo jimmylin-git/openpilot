@@ -306,6 +306,7 @@ def test_tici_launch_keeps_aux_host_for_turzx_and_grants_usb_access():
     recovery = launch.index("re-enumerating USB host role once")
     assert launch.index('add1:0001|3801:0001|add1:0002|174c:2464|174c:2463|1cbe:0092|1cbe:0123') < recovery
     assert "typec_cc_orientation" not in launch
+    assert "/sys/class/usbpd/usbpd0/hard_reset" not in launch
     assert 'if [ "$(cat "$mode" 2>/dev/null)" = "host" ]; then' not in launch
     assert launch.count("echo none") == 2
     assert 'idVendor}=="1cbe"' in panda_launch
