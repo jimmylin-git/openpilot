@@ -152,10 +152,11 @@ def wait_for_egpu_startup(params, stopping) -> None:
         return
 
     started = time.monotonic()
-    while not stopping() and not param_bool(params, "dp_egpu_failed"):
+    while not stopping() and not param_bool(params, "IsOffroad") and not param_bool(params, "dp_egpu_failed"):
         if param_bool(params, "ChestnutActive"):
             deadline = time.monotonic() + EGPU_STABILITY_DELAY_S
-            while not stopping() and time.monotonic() < deadline and not param_bool(params, "dp_egpu_failed"):
+            while (not stopping() and not param_bool(params, "IsOffroad")
+                   and time.monotonic() < deadline and not param_bool(params, "dp_egpu_failed")):
                 time.sleep(0.2)
             return
         if time.monotonic() - started >= EGPU_STARTUP_TIMEOUT_S:

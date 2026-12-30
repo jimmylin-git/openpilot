@@ -128,6 +128,20 @@ def test_offroad_does_not_wait_for_egpu_start(monkeypatch):
     assert calls == []
 
 
+def test_offroad_transition_breaks_egpu_wait(monkeypatch):
+    params = EgpuParams()
+    now = [0.0]
+    monkeypatch.setattr(supervisor.time, "monotonic", lambda: now[0])
+
+    def sleep(seconds):
+        now[0] += seconds
+        params.flags["IsOffroad"] = True
+
+    monkeypatch.setattr(supervisor.time, "sleep", sleep)
+    supervisor.wait_for_egpu_startup(params, lambda: False)
+    assert now[0] == 0.2
+
+
 def test_egpu_pacing_uses_declared_params_key():
     keys = (Path(__file__).resolve().parents[5] / "openpilot/common/params_keys.h").read_text(encoding="utf-8")
     source = Path(supervisor.__file__).read_text(encoding="utf-8")
