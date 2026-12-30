@@ -1,6 +1,7 @@
 """dp - eGPU presence detection via sysfs. Cheap enough to call once per second."""
 from pathlib import Path
 
+from openpilot.common.usbgpu_bus_lock import usbgpu_bus_lock
 from dragonpilot.egpu.constants import EGPU_USB_IDS, EGPU_ROM_USB_IDS
 
 USB_DEVICES_PATH = Path("/sys/bus/usb/devices")
@@ -77,16 +78,17 @@ def pcie_ltssm(power_on: bool = True) -> int | None:
     fd = os.open(node, os.O_RDWR)
   except OSError:
     return None
-  try:
-    if power_on:
-      fcntl.ioctl(fd, USBDEVFS_CONTROL, _Ctrl(0x40, 0xF3, 1, 0, 0, 2000, None))
-    buf = (ctypes.c_ubyte * 1)()
-    fcntl.ioctl(fd, USBDEVFS_CONTROL, _Ctrl(0xC0, 0xE4, LTSSM_ADDR, 0, 1, 1000, ctypes.cast(buf, ctypes.c_void_p)))
-    return int(buf[0])
-  except OSError:
-    return None
-  finally:
-    os.close(fd)
+  with usbgpu_bus_lock():
+    try:
+      if power_on:
+        fcntl.ioctl(fd, USBDEVFS_CONTROL, _Ctrl(0x40, 0xF3, 1, 0, 0, 2000, None))
+      buf = (ctypes.c_ubyte * 1)()
+      fcntl.ioctl(fd, USBDEVFS_CONTROL, _Ctrl(0xC0, 0xE4, LTSSM_ADDR, 0, 1, 1000, ctypes.cast(buf, ctypes.c_void_p)))
+      return int(buf[0])
+    except OSError:
+      return None
+    finally:
+      os.close(fd)
 
 
 def wait_pcie_link(timeout: float = 10.0, should_stop=None) -> tuple[bool, int | None]:

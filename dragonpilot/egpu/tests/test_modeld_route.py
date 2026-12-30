@@ -73,6 +73,21 @@ def test_hardwared_chestnut_io_uses_egpu_bus_lock():
   assert flash_source.index("subprocess.run") > flash_source.index("with usbgpu_bus_lock():")
 
 
+def test_compile_and_pcie_probe_exclude_cluster_usb_traffic():
+  usb_source = (ROOT / "dragonpilot/egpu/usb.py").read_text(encoding="utf-8")
+  assert "with usbgpu_bus_lock():" in usb_source
+
+  manager_source = (ROOT / "dragonpilot/egpu/manager.py").read_text(encoding="utf-8")
+  manager_tree = ast.parse(manager_source)
+  manager = next(
+    node for node in manager_tree.body if isinstance(node, ast.ClassDef) and node.name == "EgpuModelManager")
+  compile_method = next(
+    node for node in manager.body if isinstance(node, ast.FunctionDef) and node.name == "_run_compile")
+  compile_source = ast.unparse(compile_method)
+  assert "with usbgpu_bus_lock():" in compile_source
+  assert compile_source.index("subprocess.Popen") > compile_source.index("with usbgpu_bus_lock():")
+
+
 def test_missing_egpu_checks_usb_before_stale_presence_param():
   source = (ROOT / "dragonpilot/egpu/bundles.py").read_text(encoding="utf-8")
   tree = ast.parse(source)

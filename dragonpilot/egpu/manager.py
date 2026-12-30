@@ -31,6 +31,7 @@ from openpilot.cereal import messaging
 from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.swaglog import cloudlog
+from openpilot.common.usbgpu_bus_lock import usbgpu_bus_lock
 from dragonpilot.egpu.bundles import (catalog_bundles, find_bundle, get_active_bundle, pointer_for, onnx_present, model_compiled,
                                       warps_present)
 from dragonpilot.egpu.constants import (MANIFEST_CACHE_TIMEOUT_S, CAMERA_CONFIGS, CACHE_TAG, TG_FLAGS_QCOM, TG_FLAGS_AMD, EGPU_DIR,
@@ -251,19 +252,20 @@ class EgpuModelManager:
     logf.flush()
     started = time.monotonic()
     self._set_status(force=True, state=state, detail=what, progress=0.0)
-    proc = subprocess.Popen([self.compile_python, str(EGPU_DIR / "compile.py"), *args], cwd=root, env=env,
-                            stdout=logf, stderr=subprocess.STDOUT, start_new_session=True)
-    try:
-      while proc.poll() is None:
-        if self._interrupted() or time.monotonic() - started > COMPILE_TIMEOUT_S:
-          os.killpg(proc.pid, signal.SIGKILL)
-          proc.wait()
-          self._check()
-          raise RuntimeError(f"{what}: timeout")
-        self._set_status(state=state, detail=what, elapsed=int(time.monotonic() - started))
-        time.sleep(0.5)
-    finally:
-      logf.close()
+    with usbgpu_bus_lock():
+      proc = subprocess.Popen([self.compile_python, str(EGPU_DIR / "compile.py"), *args], cwd=root, env=env,
+                              stdout=logf, stderr=subprocess.STDOUT, start_new_session=True)
+      try:
+        while proc.poll() is None:
+          if self._interrupted() or time.monotonic() - started > COMPILE_TIMEOUT_S:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            self._check()
+            raise RuntimeError(f"{what}: timeout")
+          self._set_status(state=state, detail=what, elapsed=int(time.monotonic() - started))
+          time.sleep(0.5)
+      finally:
+        logf.close()
     if proc.returncode != 0:
       if not egpu_present():
         raise EgpuDisconnected(f"{what}: USB device disconnected")
