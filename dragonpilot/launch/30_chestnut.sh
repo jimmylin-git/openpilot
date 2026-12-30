@@ -35,21 +35,19 @@ set_chestnut_hw() {
       fi
     done
 
-    # Do not disturb a normal enumeration. Recover only an attached cable whose
-    # host role stayed empty, otherwise both TURZX and Chestnut are invisible.
-    local cc_orientation="/sys/class/power_supply/usb/typec_cc_orientation"
-    local cable_connected=0
-    [ -r "$cc_orientation" ] && [ "$(cat "$cc_orientation" 2>/dev/null)" != "0" ] && cable_connected=1
-    [ "$(cat /sys/class/power_supply/usb/online 2>/dev/null)" = "1" ] && cable_connected=1
+    # External-powered hubs may not assert CC or USB-PD online on this board,
+    # so those signals cannot distinguish "hub attached" from "port idle".
+    # Recover once after an empty selected-display host controller, not on a
+    # controller where either selected device enumerated.
     local pd_reset="/sys/class/usbpd/usbpd0/hard_reset"
-    if [ "$cable_connected" = "1" ] && [ -e "$pd_reset" ]; then
-      echo "Aux cable detected without USB devices; recovering USB-PD host role once"
+    echo "Selected aux devices still absent; re-enumerating USB host role once"
+    if [ -e "$pd_reset" ]; then
       echo 1 | sudo timeout -k 1s 5s tee "$pd_reset" >/dev/null 2>&1 || true
       sleep 2
-      echo none | sudo tee "$mode" >/dev/null 2>&1
-      sleep 1
-      echo host | sudo tee "$mode" >/dev/null 2>&1
     fi
+    echo none | sudo tee "$mode" >/dev/null 2>&1
+    sleep 1
+    echo host | sudo tee "$mode" >/dev/null 2>&1
     return 0
   fi
 
