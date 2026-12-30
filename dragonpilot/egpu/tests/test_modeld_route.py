@@ -56,6 +56,7 @@ def test_external_egpu_initialization_excludes_cluster_usb_transfers():
   assert body.index("m.warmup()") > body.index("m = EgpuModelState")
   assert body.index("params.put_bool(P_LOADING, False)") > body.index("t.join(BIG_MODEL_TIMEOUT)")
   assert body.index("params.put_bool(P_RUNNING, True)") > body.index("t.join(BIG_MODEL_TIMEOUT)")
+  assert "ltssm is not None else 'unavailable'" in body
 
 
 def test_external_egpu_records_failures_before_fallible_startup_imports():

@@ -79,7 +79,8 @@ def make_loader(params: Params):
     from dragonpilot.egpu.usb import wait_pcie_link
     up, ltssm = wait_pcie_link(PCIE_WAIT)
     if not up:
-      raise RuntimeError(f"eGPU PCIe link not up after {PCIE_WAIT}s (LTSSM=0x{ltssm:02X})")
+      link = f"0x{ltssm:02X}" if ltssm is not None else "unavailable"
+      raise RuntimeError(f"eGPU PCIe link not up after {PCIE_WAIT}s (LTSSM={link})")
     result: dict = {}
 
     def load():

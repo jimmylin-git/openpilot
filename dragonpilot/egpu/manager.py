@@ -307,7 +307,8 @@ class EgpuModelManager:
           self._check()
           if not up:
             # the bridge is on USB but the GPU behind it is not (12 V / its own supply): wait, as for no eGPU
-            self._set_status(force=True, state=ST_WAITING_EGPU, error=f"PCIe LTSSM=0x{ltssm:02X}")
+            link = f"0x{ltssm:02X}" if ltssm is not None else "unavailable"
+            self._set_status(force=True, state=ST_WAITING_EGPU, error=f"PCIe LTSSM={link}")
             return
         self.compile_model(pointer, onnx)
         self._check()
