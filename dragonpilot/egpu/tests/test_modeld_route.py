@@ -40,6 +40,7 @@ def test_cached_runner_uses_v1_cereal_and_finish_callback():
   assert "after_enqueue is not None" in run_source
   assert "for attempt in range(2)" in run_source
   assert "usbgpu_bus_lock()" in source
+  assert "result = self._run(bufs, transforms, inputs)" in run_source
   assert "model output not finite" in source
 
 

@@ -133,7 +133,8 @@ class EgpuModelState:
           after_enqueue: Callable[[], None] | None = None) -> dict[str, np.ndarray]:
     for attempt in range(2):
       try:
-        result = self._run(bufs, transforms, inputs)
+        with usbgpu_bus_lock():
+          result = self._run(bufs, transforms, inputs)
         if after_enqueue is not None:
           after_enqueue()
         break
@@ -181,12 +182,11 @@ class EgpuModelState:
     # TURZX and the eGPU share the host-side USB/PD topology. Serialize the
     # complete DMA cycle, not just queue submission, so display transfers
     # cannot interleave with model input/output on the ASM bridge.
-    with usbgpu_bus_lock():
-      self.input_device.copy_from(self.input_host)
-      self._set_stage("AMD inference")
-      self.run_model(output_buffers=self.outputs, **self.inputs)
-      self._set_stage("AMD output readback")
-      model_output = self.outputs[DRIVING_OUTPUT].numpy().reshape(-1)
+    self.input_device.copy_from(self.input_host)
+    self._set_stage("AMD inference")
+    self.run_model(output_buffers=self.outputs, **self.inputs)
+    self._set_stage("AMD output readback")
+    model_output = self.outputs[DRIVING_OUTPUT].numpy().reshape(-1)
     if not np.all(np.isfinite(model_output)):
       raise RuntimeError("egpu: model output not finite")
     if self.layout == 'queued':
