@@ -58,6 +58,14 @@ def test_external_egpu_initialization_excludes_cluster_usb_transfers():
   assert body.index("params.put_bool(P_RUNNING, True)") > body.index("t.join(BIG_MODEL_TIMEOUT)")
 
 
+def test_external_egpu_records_failures_before_fallible_startup_imports():
+  source = (ROOT / "dragonpilot/egpu/modeld_egpu.py").read_text(encoding="utf-8")
+  startup_failure = source.index('raise RuntimeError(f"eGPU startup failed before modeld entry: {e!r}")')
+  assert source.index("_startup_params.put_bool(P_LOADING, True") < source.index("import tg_env")
+  assert source.index("_startup_params.put_bool(P_FAILED, True") < startup_failure
+  assert source.index("tg_env.check()") < startup_failure
+
+
 def test_hardwared_chestnut_io_uses_egpu_bus_lock():
   monitoring = (ROOT / "openpilot/system/hardware/chestnut/monitoring.py").read_text(encoding="utf-8")
   monitoring_tree = ast.parse(monitoring)

@@ -11,14 +11,14 @@ Failure handling (sunnypilot: "big model unavailable until the next drive"): a l
 exceeds BIG_MODEL_TIMEOUT, or any exception while driving, sets dp_egpu_failed and exits. manager's
 route (dragonpilot/egpu/bundles.py EgpuRoute) then starts dp's stock modeld for the rest of the drive.
 """
-import tg_env  # first: vendored tinygrad on sys.path (this script's dir is sys.path[0])
-
 import os
 import threading
 import time
-os.environ["DP_EGPU_PROCESS"] = "1"
 
-tg_env.check()
+from openpilot.common.params import Params
+from dragonpilot.egpu.constants import P_LOADING, P_RUNNING, P_FAILED, BIG_MODEL_TIMEOUT, PCIE_WAIT, model_root, model_pkl_name, warp_pkl_name
+
+os.environ["DP_EGPU_PROCESS"] = "1"
 os.environ.setdefault('HCQDEV_WAIT_TIMEOUT_MS', '3000')  # sunnypilot modeld with a chestnut present (no-op on this tinygrad)
 # UT3G author's sp branch (sunnypilot/modeld_v2/egpu_loader.py configure_default_device): keep tinygrad's
 # default-device scan off the USB AMD GPU; every tensor here names its device anyway
@@ -30,12 +30,27 @@ os.environ.setdefault('DEV', 'QCOM')
 # tinygrad pins the top clocks with no limit, the highest draw of the three.
 os.environ.setdefault('AM_POWER_LIMIT', '100')
 
-from setproctitle import setproctitle
-from openpilot.common.params import Params
-from openpilot.common.swaglog import cloudlog
-from openpilot.common.usbgpu_bus_lock import usbgpu_bus_lock
-from dragonpilot.egpu.bundles import get_active_bundle, active_ready
-from dragonpilot.egpu.constants import P_LOADING, P_RUNNING, P_FAILED, BIG_MODEL_TIMEOUT, PCIE_WAIT, model_root, model_pkl_name, warp_pkl_name
+_startup_params = Params() if __name__ == "__main__" else None
+if _startup_params is not None:
+  _startup_params.put_bool(P_RUNNING, False)
+  _startup_params.put_bool(P_LOADING, True, block=True)
+
+try:
+  import tg_env  # first: vendored tinygrad on sys.path (this script's dir is sys.path[0])
+  tg_env.check()
+
+  from setproctitle import setproctitle
+  from openpilot.common.swaglog import cloudlog
+  from openpilot.common.usbgpu_bus_lock import usbgpu_bus_lock
+  from dragonpilot.egpu.bundles import get_active_bundle, active_ready
+except BaseException as e:
+  if _startup_params is not None:
+    _startup_params.put_bool(P_FAILED, True, block=True)
+    _startup_params.put_bool(P_RUNNING, False)
+    _startup_params.put_bool(P_LOADING, False)
+    _startup_params.put_bool("ChestnutActive", False)
+    _startup_params.put_bool("ChestnutLoading", False)
+  raise RuntimeError(f"eGPU startup failed before modeld entry: {e!r}") from e
 
 PROCESS_NAME = "dragonpilot.egpu.modeld_egpu"
 # s. sunnypilot: 60. The UT3G author measured 71.5-75.6 s on a C3XL with a UT3G (sp egpu_loader.py
@@ -96,7 +111,7 @@ def make_loader(params: Params):
 def main():
   setproctitle(PROCESS_NAME)
   cloudlog.bind(daemon="modeld_egpu")
-  params = Params()
+  params = _startup_params or Params()
   params.put_bool(P_RUNNING, False)
   params.put_bool(P_LOADING, True, block=True)
   params.put_bool("ChestnutActive", False)
