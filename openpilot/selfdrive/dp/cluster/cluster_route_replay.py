@@ -223,6 +223,8 @@ class RouteReplayFrame:
     longitudinal_plan_jerks_mps3: tuple[float, ...] = ()
     longitudinal_plan_fcw: bool = False
     longitudinal_plan_should_stop: bool = False
+    traffic_stop_state: str = "cruise"
+    traffic_stop_braking: bool = False
     longitudinal_plan_allow_throttle: bool | None = None
     longitudinal_plan_allow_brake: bool | None = None
     longitudinal_t_follow_s: float | None = None
@@ -991,6 +993,8 @@ class RouteLogParser:
         self.longitudinal_plan_jerks_mps3: tuple[float, ...] = ()
         self.longitudinal_plan_fcw = False
         self.longitudinal_plan_should_stop = False
+        self.traffic_stop_state = "cruise"
+        self.traffic_stop_braking = False
         self.longitudinal_plan_allow_throttle: bool | None = None
         self.longitudinal_plan_allow_brake: bool | None = None
         self.longitudinal_t_follow_s: float | None = None
@@ -1245,6 +1249,8 @@ class RouteLogParser:
             longitudinal_plan_jerks_mps3=self.longitudinal_plan_jerks_mps3,
             longitudinal_plan_fcw=self.longitudinal_plan_fcw,
             longitudinal_plan_should_stop=self.longitudinal_plan_should_stop,
+            traffic_stop_state=self.traffic_stop_state,
+            traffic_stop_braking=self.traffic_stop_braking,
             longitudinal_plan_allow_throttle=self.longitudinal_plan_allow_throttle,
             longitudinal_plan_allow_brake=self.longitudinal_plan_allow_brake,
             longitudinal_t_follow_s=self.longitudinal_t_follow_s,
@@ -1418,6 +1424,14 @@ class RouteLogParser:
         jerk_target = safe_optional_float(longitudinal_plan, "jTargetNow")
         if jerk_target is not None and abs(jerk_target) <= 12.0:
             self.longitudinal_jerk_target_mps3 = jerk_target
+
+    def _update_longitudinal_plan_ext(self, longitudinal_plan_ext: Any) -> None:
+        state = enum_text(safe_get(longitudinal_plan_ext, "trafficStopState", "cruise"))
+        if state in ("cruise", "stopping", "stopped"):
+            self.traffic_stop_state = state
+        self.traffic_stop_braking = bool(
+            safe_get(longitudinal_plan_ext, "trafficStopBraking", self.traffic_stop_braking)
+        )
 
     def _update_longitudinal_plan_sp(self, longitudinal_plan_sp: Any) -> None:
         resolver = safe_get(safe_get(longitudinal_plan_sp, "speedLimit"), "resolver")
@@ -2290,6 +2304,8 @@ def frame_to_state(frame: RouteReplayFrame) -> ClusterUiState:
         longitudinal_plan_jerks_mps3=frame.longitudinal_plan_jerks_mps3,
         longitudinal_plan_fcw=frame.longitudinal_plan_fcw,
         longitudinal_plan_should_stop=frame.longitudinal_plan_should_stop,
+        traffic_stop_state=frame.traffic_stop_state,
+        traffic_stop_braking=frame.traffic_stop_braking,
         longitudinal_plan_allow_throttle=frame.longitudinal_plan_allow_throttle,
         longitudinal_plan_allow_brake=frame.longitudinal_plan_allow_brake,
         longitudinal_t_follow_s=frame.longitudinal_t_follow_s,
@@ -2490,6 +2506,8 @@ def blend_frames(left: RouteReplayFrame, right: RouteReplayFrame, amount: float)
         longitudinal_plan_jerks_mps3=discrete.longitudinal_plan_jerks_mps3,
         longitudinal_plan_fcw=discrete.longitudinal_plan_fcw,
         longitudinal_plan_should_stop=discrete.longitudinal_plan_should_stop,
+        traffic_stop_state=discrete.traffic_stop_state,
+        traffic_stop_braking=discrete.traffic_stop_braking,
         longitudinal_plan_allow_throttle=discrete.longitudinal_plan_allow_throttle,
         longitudinal_plan_allow_brake=discrete.longitudinal_plan_allow_brake,
         longitudinal_t_follow_s=lerp_optional(left.longitudinal_t_follow_s, right.longitudinal_t_follow_s),

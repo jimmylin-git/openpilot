@@ -647,11 +647,11 @@ eligible radar-only vehicles; raw point cubes stay hidden. The number under the
 follow-gap icon is the estimated distance in metres to a displayed front
 vehicle, including a stationary vehicle, when ACC is not off. It is not a parking or
 collision-avoidance measurement.
-When the DP traffic-stop controller has a fresh estimated virtual obstacle,
-the HUD also shows `EST STOP` and its distance. This is a model-derived
-control reference, not a measured traffic light or stop line, and does not
-guarantee that the vehicle will stop. It shares the central Auto Hold position
-and is hidden when Auto Hold is active, or when unavailable or stale.
+When the DP traffic-stop controller is actively slowing or holding at a virtual
+stop line, the HUD shows the same status as the main vehicle screen:
+`Slowing for Stop Line` or `Stopped at Stop Line`. This is planner/controller
+state, not traffic-light recognition, and it shares the central Auto Hold
+position while Auto Hold is inactive.
 The blue distance indicator stays straight ahead of the ego vehicle rather
 than following model curvature. It is hidden when model data is missing,
 invalid, or stale, fades with distance, and ends at the estimated virtual stop

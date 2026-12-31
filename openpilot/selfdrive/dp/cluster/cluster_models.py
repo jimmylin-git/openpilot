@@ -280,6 +280,8 @@ class ClusterUiState:
     longitudinal_plan_jerks_mps3: tuple[float, ...] = ()
     longitudinal_plan_fcw: bool = False
     longitudinal_plan_should_stop: bool = False
+    traffic_stop_state: str = "cruise"
+    traffic_stop_braking: bool = False
     longitudinal_plan_allow_throttle: bool | None = None
     longitudinal_plan_allow_brake: bool | None = None
     longitudinal_t_follow_s: float | None = None

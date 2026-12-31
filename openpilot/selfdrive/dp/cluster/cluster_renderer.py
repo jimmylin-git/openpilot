@@ -908,11 +908,17 @@ class ClusterUiRenderer:
         self._profile_add("render.hud", profile_stage)
 
     def _draw_virtual_stop(self, state: ClusterUiState) -> None:
-        distance = state.virtual_stop_distance_m
-        if not state.auto_brake_hold_active and distance is not None and math.isfinite(distance) and distance >= 0.0:
-            with self._panel_region("status"):
-                y = 180.0 + 30.0 / 0.7 if self._compact_panel else 230.0 + 30.0 / 0.85
-                self._draw_text(f"EST STOP {distance:.0f} m", DESIGN_WIDTH * 0.5, y, 24.0, AMBER, anchor="center")
+        if state.auto_brake_hold_active:
+            return
+        if state.traffic_stop_state == "stopped":
+            text = "Stopped at Stop Line"
+        elif state.traffic_stop_state == "stopping" or state.traffic_stop_braking:
+            text = "Slowing for Stop Line"
+        else:
+            return
+        with self._panel_region("status"):
+            y = 180.0 + 30.0 / 0.7 if self._compact_panel else 230.0 + 30.0 / 0.85
+            self._draw_text(text, DESIGN_WIDTH * 0.5, y, 24.0, AMBER, anchor="center")
 
     def _draw_auto_hold(self, state: ClusterUiState) -> None:
         if not state.auto_brake_hold_active:

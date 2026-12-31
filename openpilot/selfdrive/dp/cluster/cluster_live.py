@@ -53,6 +53,7 @@ LIVE_SERVICES_BASE = (
     "radarState",
     "radarTracks",
     "longitudinalPlan",
+    "longitudinalPlanExt",
     "longitudinalPlanSP",
     #"lateralPlan",
     "controlsState",
@@ -1167,6 +1168,8 @@ class OpenpilotLiveSource:
             self.parser._update_lateral_plan(data)
         elif service == "longitudinalPlan":
             self.parser._update_longitudinal_plan(data)
+        elif service == "longitudinalPlanExt":
+            self.parser._update_longitudinal_plan_ext(data)
         elif service == "longitudinalPlanSP":
             self.parser._update_longitudinal_plan_sp(data)
         elif service == "controlsState":
@@ -1185,8 +1188,11 @@ class OpenpilotLiveSource:
             self.parser._update_can_detections(data, event_t, service)
 
     def _with_debug_state(self, state: ClusterUiState) -> ClusterUiState:
+        parser = getattr(self, "parser", None)
         state = replace(state, auto_brake_hold_active=self._auto_brake_hold_active(),
                         virtual_stop_distance_m=self._virtual_stop_distance_m(),
+                        traffic_stop_state=getattr(parser, "traffic_stop_state", "cruise"),
+                        traffic_stop_braking=getattr(parser, "traffic_stop_braking", False),
                         model_path_fresh=self._model_path_is_fresh())
         force_debug_ui = self._hud_debug_mode in (2, 3)
         if force_debug_ui:

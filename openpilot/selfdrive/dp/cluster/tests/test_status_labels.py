@@ -203,20 +203,36 @@ class VirtualStopDistanceTests(unittest.TestCase):
         hud = renderer_methods()["Hud"]()
         hud._panel_region = Mock(return_value=nullcontext())
         hud._draw_text = Mock()
-        state = SimpleNamespace(virtual_stop_distance_m=17.5, auto_brake_hold_active=False)
+        state = SimpleNamespace(
+            traffic_stop_state="stopping", traffic_stop_braking=True, auto_brake_hold_active=False)
         for compact, y in ((True, 180.0 + 30.0 / 0.7), (False, 230.0 + 30.0 / 0.85)):
             hud._compact_panel = compact
             hud._draw_virtual_stop(state)
-            self.assertEqual(hud._draw_text.call_args.args[:3], ("EST STOP 18 m", DESIGN_WIDTH * 0.5, y))
+            self.assertEqual(hud._draw_text.call_args.args[:3],
+                             ("Slowing for Stop Line", DESIGN_WIDTH * 0.5, y))
         hud._draw_text.reset_mock()
         state.auto_brake_hold_active = True
         hud._draw_virtual_stop(state)
         hud._draw_text.assert_not_called()
         state.auto_brake_hold_active = False
-        for value in (None, float("nan"), -1.0):
-            state.virtual_stop_distance_m = value
-            hud._draw_virtual_stop(state)
+        state.traffic_stop_state = "cruise"
+        state.traffic_stop_braking = False
+        hud._draw_virtual_stop(state)
         hud._draw_text.assert_not_called()
+        state.traffic_stop_state = "stopped"
+        hud._draw_virtual_stop(state)
+        self.assertEqual(hud._draw_text.call_args.args[0], "Stopped at Stop Line")
+
+    def test_longitudinal_plan_ext_drives_traffic_stop_text(self):
+        parser = RouteLogParser()
+        parser._update_longitudinal_plan_ext(
+            SimpleNamespace(trafficStopState="stopping", trafficStopBraking=True))
+        self.assertEqual(parser.traffic_stop_state, "stopping")
+        self.assertTrue(parser.traffic_stop_braking)
+        parser._update_longitudinal_plan_ext(
+            SimpleNamespace(trafficStopState="stopped", trafficStopBraking=False))
+        self.assertEqual(parser.traffic_stop_state, "stopped")
+        self.assertFalse(parser.traffic_stop_braking)
 
 
 class ChestnutHealthTests(unittest.TestCase):
