@@ -312,6 +312,13 @@ def test_cluster_initialization_is_atomic_with_egpu_bus():
     scan_source = ast.unparse(scan)
     assert scan_source.index("usb.core.find") > scan_source.index("with usbgpu_bus_lock():")
 
+    send_command = next(
+        node for node in usb_display.body if isinstance(node, ast.FunctionDef) and node.name == "_send_command")
+    send_source = ast.unparse(send_command)
+    no_ack = send_source.index("if not expect_response:")
+    assert send_source.index("with usbgpu_bus_lock():", no_ack) < send_source.index("time.sleep(no_ack_gap_s)", no_ack)
+    assert send_source.index("with usbgpu_bus_lock():", no_ack) < send_source.index("self._drain_input", no_ack)
+
 
 def test_tici_launch_keeps_aux_host_for_turzx_and_grants_usb_access():
     root = Path(__file__).resolve().parents[5]

@@ -373,14 +373,15 @@ class TuringUsbDisplay:
             print(f"Sending {name} command (ID {command_id})...")
         payload = self._encrypt_command_packet(packet)
         if not expect_response:
-            self._write_payload_no_ack(
-                payload,
-                f"TURZX USB {name} command write failed",
-                timeout_ms=USB_COMMAND_TIMEOUT_MS,
-            )
-            if no_ack_gap_s > 0.0:
-                time.sleep(no_ack_gap_s)
-            self._drain_input(attempts=no_ack_drain_attempts)
+            with usbgpu_bus_lock():
+                self._write_payload_no_ack(
+                    payload,
+                    f"TURZX USB {name} command write failed",
+                    timeout_ms=USB_COMMAND_TIMEOUT_MS,
+                )
+                if no_ack_gap_s > 0.0:
+                    time.sleep(no_ack_gap_s)
+                self._drain_input(attempts=no_ack_drain_attempts)
             return b""
         return self._write_payload_checked(
             payload,
