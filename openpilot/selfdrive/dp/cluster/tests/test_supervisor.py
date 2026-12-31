@@ -128,6 +128,25 @@ def test_offroad_does_not_wait_for_egpu_start(monkeypatch):
     assert calls == []
 
 
+def test_missing_crazy_params_do_not_break_acm_cluster(monkeypatch):
+    class UnknownKeyName(Exception):
+        pass
+
+    params = EgpuParams()
+    original_get_bool = params.get_bool
+
+    def get_bool(key):
+        if key in ("dp_egpu_enabled", "dp_egpu_present", "dp_egpu_failed"):
+            raise UnknownKeyName(key)
+        return original_get_bool(key)
+
+    params.get_bool = get_bool
+    assert supervisor.param_bool(params, "dp_egpu_enabled") is False
+    assert supervisor.cluster_transfer_mode(params) == (True, "5")
+    monkeypatch.setattr(supervisor, "EGPU_STABILITY_DELAY_S", 0.0)
+    supervisor.wait_for_egpu_startup(params, lambda: False)
+
+
 def test_offroad_transition_breaks_egpu_wait(monkeypatch):
     params = EgpuParams()
     now = [0.0]

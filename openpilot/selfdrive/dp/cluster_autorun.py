@@ -76,7 +76,14 @@ def cluster_env() -> dict[str, str]:
 
 def param_bool(params, key: str) -> bool:
     get_bool = getattr(params, "get_bool", None)
-    return bool(get_bool(key)) if get_bool is not None else False
+    if get_bool is None:
+        return False
+    try:
+        return bool(get_bool(key))
+    except Exception as exc:
+        if type(exc).__name__ == "UnknownKeyName":
+            return False
+        raise
 
 
 def cluster_fps(params=None) -> str:
@@ -146,9 +153,13 @@ def heartbeat_expired(path: Path, started: float, now: float) -> bool:
 def wait_for_egpu_startup(params, stopping) -> None:
     if param_bool(params, "IsOffroad"):
         return
-    if not param_bool(params, "dp_egpu_enabled") or not param_bool(params, "dp_egpu_present"):
+    loading = param_bool(params, "ChestnutLoading")
+    active = param_bool(params, "ChestnutActive")
+    if not loading and not active and (
+        not param_bool(params, "dp_egpu_enabled") or not param_bool(params, "dp_egpu_present")
+    ):
         return
-    if param_bool(params, "dp_egpu_failed") or params.get("dp_egpu_bundle") is None:
+    if param_bool(params, "dp_egpu_failed"):
         return
 
     started = time.monotonic()
