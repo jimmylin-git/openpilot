@@ -4,7 +4,7 @@ import time
 import unittest
 
 from openpilot.common.hardware.usb import is_egpu_usb_device, is_egpu_usb_id
-from openpilot.common.usbgpu_bus_lock import UsbGpuBusLockTimeout, fcntl, usbgpu_bus_lock
+from openpilot.common.usbgpu_bus_lock import fcntl, usbgpu_bus_lock
 
 
 def _acquire_lock_in_child(entered):
@@ -51,33 +51,6 @@ class TestUsbGpuBusLock(unittest.TestCase):
     first_thread.join(2)
     second_thread.join(2)
     self.assertTrue(second_entered.is_set())
-
-  def test_bounded_wait_does_not_block_the_calling_thread(self):
-    first_entered = threading.Event()
-    release_first = threading.Event()
-    timed_out = threading.Event()
-
-    def first():
-      with usbgpu_bus_lock():
-        first_entered.set()
-        release_first.wait(2)
-
-    def second():
-      first_entered.wait(2)
-      try:
-        with usbgpu_bus_lock(timeout=0.02, operation="test"):
-          raise AssertionError("lock unexpectedly acquired")
-      except UsbGpuBusLockTimeout:
-        timed_out.set()
-
-    first_thread = threading.Thread(target=first)
-    second_thread = threading.Thread(target=second)
-    first_thread.start()
-    second_thread.start()
-    self.assertTrue(timed_out.wait(0.5))
-    release_first.set()
-    first_thread.join(2)
-    second_thread.join(2)
 
   @unittest.skipIf(fcntl is None, "flock is only available on POSIX")
   def test_serializes_processes(self):

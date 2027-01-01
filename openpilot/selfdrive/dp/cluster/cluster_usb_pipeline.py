@@ -5,7 +5,6 @@ import threading
 import time
 
 from cluster_usb_display import TuringUsbDisplay
-from openpilot.common.usbgpu_bus_lock import UsbGpuBusLockTimeout
 
 
 class AsyncJpegUsbPipeline:
@@ -98,17 +97,9 @@ class AsyncJpegUsbPipeline:
                 jpeg = self.usb_display.encode_jpeg(rgba, width, height)
                 self._add_sample("usb_async.encode_jpeg", profile_stage)
 
-                while True:
-                    profile_stage = time.perf_counter()
-                    try:
-                        self.usb_display.send_jpeg(jpeg)
-                        self._add_sample("usb_async.send_jpeg", profile_stage)
-                        break
-                    except UsbGpuBusLockTimeout:
-                        with self._condition:
-                            if self._closing:
-                                return
-                        time.sleep(0.01)
+                profile_stage = time.perf_counter()
+                self.usb_display.send_jpeg(jpeg)
+                self._add_sample("usb_async.send_jpeg", profile_stage)
                 self._add_samples(self.usb_display.profile_samples())
                 self.usb_display.clear_profile_samples()
                 with self._condition:

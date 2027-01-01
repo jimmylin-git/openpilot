@@ -1146,7 +1146,7 @@ def run_demo(
             )
             if usb_display is not None and not usb_frame_ready:
                 usb_dropped_frames += 1
-            if heartbeat_path and time.monotonic() >= next_heartbeat:
+            if heartbeat_path and usb_frame_ready and time.monotonic() >= next_heartbeat:
                 progress_time = time.monotonic()
                 heartbeat = Path(heartbeat_path)
                 pending = heartbeat.with_suffix(".tmp")

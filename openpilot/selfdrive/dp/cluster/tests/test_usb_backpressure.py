@@ -13,8 +13,6 @@ import unittest
 from unittest.mock import Mock
 from unittest.mock import patch
 
-from openpilot.common.usbgpu_bus_lock import UsbGpuBusLockTimeout
-
 
 CLUSTER_DIR = Path(__file__).resolve().parents[1]
 
@@ -38,9 +36,7 @@ def load_class(file_name: str, name: str, methods: set[str] | None = None) -> ty
         "NATIVE_PACKET_QUEUE_PUT_TIMEOUT_S": 0.05,
         "USBGPU_H264_MAX_CHUNK_SIZE": 32768,
         "USBGPU_H264_CHUNK_GAP_S": 0.002,
-        "TURZX_LOCK_RETRY_S": 0.01,
         "TURZX_BRIGHTNESS_COMMAND_MAX": 102,
-        "UsbGpuBusLockTimeout": UsbGpuBusLockTimeout,
         "clamp": lambda value, low, high: max(low, min(value, high)),
     }
     exec(compile(ast.fix_missing_locations(module), str(CLUSTER_DIR / file_name), "exec"), namespace)
@@ -87,40 +83,8 @@ class UsbControlTests(unittest.TestCase):
                 self.assertEqual(display._send_h264_piece.call_count, 1)
                 self.assertEqual(display.chunk_gap_s, 0.)
 
-    def test_h264_lock_contention_retries_without_losing_chunk(self):
-        cls = load_class("cluster_usb_display.py", "TuringUsbDisplay", {"send_h264_chunk"})
-        display = cls()
-        display.dev = object()
-        display.chunk_gap_s = 0.
-        display._next_pacing_check = float("inf")
-        display._send_h264_piece = Mock(side_effect=[
-            UsbGpuBusLockTimeout("eGPU owns bus"),
-            None,
-        ])
-        with patch.object(time, "sleep") as sleep:
-            display.send_h264_chunk(b"frame", wait_for_ack=False)
-        self.assertEqual(display._send_h264_piece.call_count, 2)
-        self.assertEqual([call.args[0] for call in display._send_h264_piece.call_args_list], [b"frame", b"frame"])
-        sleep.assert_called_once_with(0.01)
-
 
 class JpegBackpressureTests(unittest.TestCase):
-    def test_sender_retries_transient_bus_lock_contention(self):
-        cls = load_class("cluster_usb_pipeline.py", "AsyncJpegUsbPipeline")
-        display = Mock()
-        display.encode_jpeg.side_effect = lambda rgba, w, h: rgba
-        display.profile_samples.return_value = ()
-        display.send_jpeg.side_effect = [UsbGpuBusLockTimeout("eGPU owns bus"), None]
-        pipeline = cls(display)
-        pipeline.start()
-        try:
-            pipeline.submit_rgba(b"frame", 1, 1)
-            self.assertTrue(pipeline.wait_for_capacity(timeout=1.0))
-            self.assertEqual(display.send_jpeg.call_count, 2)
-            self.assertIsNone(pipeline._error)
-        finally:
-            pipeline.close()
-
     def test_busy_frame_dropped_until_usb_send_completes(self):
         cls = load_class("cluster_usb_pipeline.py", "AsyncJpegUsbPipeline")
         entered, release = threading.Event(), threading.Event()
