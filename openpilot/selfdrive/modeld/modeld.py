@@ -63,6 +63,7 @@ MIN_LAT_CONTROL_SPEED = 0.3
 PCIE_TIMEOUT = 15
 PCIE_COLD_START_RETRIES = 1
 PCIE_COLD_START_RETRY_DELAY = 15
+CHESTNUT_LOAD_START_DELAY = 3.0
 
 LITE = os.getenv("LITE") is not None
 BLENDFUL_KEYS = ('lane_lines', 'lane_lines_stds', 'lane_lines_prob', 'plan')
@@ -387,6 +388,10 @@ def main(demo=False):
   cloudlog.warning(f"connected main cam with buffer size: {vipc_client_main.buffer_len} ({cam_w} x {cam_h})")
   if use_extra_client:
     cloudlog.warning(f"connected extra cam with buffer size: {vipc_client_extra.buffer_len} ({vipc_client_extra.width} x {vipc_client_extra.height})")
+
+  if CHESTNUT:
+    cloudlog.warning(f"waiting {CHESTNUT_LOAD_START_DELAY:g}s before loading big model")
+    time.sleep(CHESTNUT_LOAD_START_DELAY)
 
   st = time.monotonic()
   cloudlog.warning("loading model")

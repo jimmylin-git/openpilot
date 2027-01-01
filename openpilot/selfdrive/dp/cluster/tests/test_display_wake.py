@@ -13,7 +13,8 @@ def make_screen(mode, pc=False, ready=True):
     methods = [node for node in device.body if isinstance(node, ast.FunctionDef)
                and node.name in ("_update_wakefulness", "_ignition_state_ovrride")]
     state = SimpleNamespace(dp_ui_display_mode=mode, ignition=True, started=True, dp_ui_auto_brake_hold_active=True,
-                            dp_ui_display_mode_cruise_available=False, dp_ui_display_mode_cruise_enabled=False)
+                            dp_ui_display_mode_cruise_available=False, dp_ui_display_mode_cruise_enabled=False,
+                            chestnut_loading=False)
     app = SimpleNamespace(mouse_events=[])
     clock = SimpleNamespace(now=100.0)
     namespace = {"ui_state": state, "gui_app": app, "time": SimpleNamespace(monotonic=lambda: clock.now), "PC": pc}
@@ -52,6 +53,24 @@ def test_boot_grace_keeps_display_on_before_starting_idle_timer(mode):
     assert screen._boot_grace_until is None
     assert screen._interaction_time == pytest.approx(clock.now + 5.0)
     assert screen.awake
+
+
+@pytest.mark.parametrize("mode", [0, 5, 6])
+def test_chestnut_loading_keeps_display_on_after_idle_timeout(mode):
+    screen, state, _app, clock, callbacks = make_screen(mode)
+    state.chestnut_loading = True
+    state.ignition = False
+    screen._interaction_time = clock.now - 1.0
+
+    screen._update_wakefulness()
+
+    assert screen.awake
+    assert callbacks == []
+
+    state.chestnut_loading = False
+    screen._update_wakefulness()
+    assert not screen.awake
+    assert callbacks == ["timeout"]
 
 
 def test_screen_power_waits_for_fresh_frame():

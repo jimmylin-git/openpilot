@@ -486,6 +486,13 @@ class Device:
       self._reset_interactive_timeout()
       boot_grace_expired = True
 
+    # Keep the display available while Chestnut is powering up and loading the
+    # big model, including when the boot grace window has already expired.
+    if getattr(ui_state, "chestnut_loading", False):
+      self._ignition = ui_state.ignition
+      self._set_awake(True)
+      return
+
     tr_mode = ui_state.dp_ui_display_mode if ui_state.dp_ui_display_mode in (5, 6) else None
     if not self._display_mode_ready and tr_mode is None:
       if not ui_state.started:
