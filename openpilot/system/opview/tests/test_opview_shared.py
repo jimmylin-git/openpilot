@@ -243,6 +243,38 @@ def test_onroad_events_sp_struct(monkeypatch):
   assert sent[-1]["ev"][0][0] == "wrongGear" and sent[-1]["sp"][0][0] == "laneTurnLeft"
 
 
+def _osm(**kw):
+  d = dict(active=False, targetM=-1000.0, kind="", reason="none", camActive=False, camM=-1000.0, camLimitKph=0.0,
+           curveActive=False, curveM=-1000.0)
+  return SimpleNamespace(**{**d, **kw})
+
+
+def test_osm_items():
+  o = _osm(active=True, targetM=86.4, kind="signal", reason="on", camM=280.0, camLimitKph=50.0, curveM=230.0)
+  assert stream.opview_osm_items(o, True) == [["signal", 86, True], ["camera", 280, False], ["curve", 230, False]]
+  assert stream.opview_osm_items(o, False) == [["signal", 86, False], ["camera", 280, False], ["curve", 230, False]]
+  assert stream.opview_osm_items(_osm(targetM=-15.0, kind="rail"), True) == [["rail", -15, False]]
+  assert stream.opview_osm_items(_osm(targetM=-25.0, kind="rail", camM=800.0, camLimitKph=50.0), True) == []
+
+
+def test_osm_reader(monkeypatch):
+  r = stream.OpviewOsmReader.__new__(stream.OpviewOsmReader)
+  r.sock, r.osm, r.received_at, r.last_attach, r.can_control = object(), None, -1e9, -1e9, False
+  r._read_can_control = lambda: True
+  box = [SimpleNamespace(longitudinalPlanExt=SimpleNamespace(osmE2e=_osm(active=True, targetM=50.0, kind="junction", reason="on")))]
+  now = [100.0]
+  monkeypatch.setattr(stream.messaging, "recv_one_or_none", lambda _: box.pop() if box else None)
+  monkeypatch.setattr(stream.time, "monotonic", lambda: now[0])
+  assert r.get(True) == {"items": [["junction", 50, True]], "e2e": True}
+  assert r.get(True) is None
+  now[0] += 0.3
+  assert r.get(False) == {"items": [["junction", 50, False]], "e2e": False}
+  now[0] += 1.0
+  assert r.get(True) == {"items": [], "e2e": False}
+  r.sock = None
+  assert r.get(True) is None
+
+
 def test_onroad_events_one_source_broken_still_sends(monkeypatch):
   ev = SimpleNamespace(name="wrongGear")
   msgs = {"onroadEvents": SimpleNamespace(onroadEvents=[ev]), "onroadEventsSP": SimpleNamespace(onroadEventsSP=5)}
