@@ -15,13 +15,12 @@ from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.network import NetworkUI
 from dragonpilot.selfdrive.ui.layouts.settings.dragonpilot import DragonpilotLayout
 from dragonpilot.selfdrive.ui.layouts.settings.egpu import EgpuLayout
-from dragonpilot.selfdrive.ui.layouts.settings.osm_panel import OsmLayout
 
 # Constants
 SIDEBAR_WIDTH = 500
 CLOSE_BTN_SIZE = 200
 CLOSE_ICON_SIZE = 70
-NAV_BTN_HEIGHT = 96  # dp - 9 entries have to fit in 1080 px
+NAV_BTN_HEIGHT = 110
 NAV_FIRST_Y = 300
 NAV_BOTTOM_MARGIN = 10
 PANEL_MARGIN = 50
@@ -44,7 +43,6 @@ class PanelType(IntEnum):
   DEVELOPER = 5
   DRAGONPILOT = 6
   EGPU = 7
-  OSM = 8
 
 
 @dataclass
@@ -72,7 +70,6 @@ class SettingsLayout(Widget):
       PanelType.DEVELOPER: PanelInfo(tr_noop("Developer"), DeveloperLayout()),
       PanelType.DRAGONPILOT: PanelInfo("DP", DragonpilotLayout()),
       PanelType.EGPU: PanelInfo(tr_noop("eGPU"), EgpuLayout()),
-      PanelType.OSM: PanelInfo("OSM", OsmLayout()),
     }
 
     self._font_medium = gui_app.font(FontWeight.MEDIUM)
