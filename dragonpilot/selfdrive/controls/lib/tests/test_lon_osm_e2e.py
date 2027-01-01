@@ -71,7 +71,7 @@ class TestOsmE2E(unittest.TestCase):
       ev = r.run(kph, 700)
       self.assertEqual([a for _, a in ev], [True, False], kph)
       v = kph / 3.6
-      self.assertAlmostEqual(500 - ev[0][0], enter_distance(v) - v * 0.25, delta=v * 0.1 + 1)
+      self.assertAlmostEqual(500 - ev[0][0], enter_distance(v), delta=v * DT + 0.1)   # 進入距離內當幀就切
       self.assertAlmostEqual(ev[1][0] - 500, 10 + v * 0.5, delta=v * 0.15 + 1)
       self.assertEqual(r.e.target_m, NO_TARGET_M)
 
@@ -86,6 +86,44 @@ class TestOsmE2E(unittest.TestCase):
     self.assertEqual(Road([(1, 500.0, "signal")]).run(85, 700), [])
     self.assertEqual(len(Road([(1, 500.0, "signal")], highway="trunk").run(85, 700)), 2)
     self.assertEqual(Road([(1, 500.0, "signal")], highway="trunk").run(95, 700), [])
+
+  def test_below_the_speed_cap_at_once_but_not_back_and_forth(self):
+    r = Road([(1, 500.0, "signal")])
+    r.run(85, 400)
+    self.assertFalse(r.e.active)
+    self.assertTrue(r.step(79))        # 距離內、降到上限以下：當幀就切
+    for kph in (81, 79) * 20:          # 車速在上限附近跳動：不跟著跳
+      self.assertTrue(r.step(kph))
+
+  def test_released_3_kph_above_the_speed_cap(self):
+    for cap, attrs in ((80, {}), (90, {"highway": "trunk"}), (70, {"ambiguous": True}), (70, {"adjacent": 1})):
+      with self.subTest(cap=cap, **attrs):
+        r = Road([(1, 2000.0, "signal")])
+        for k, v in attrs.items():
+          setattr(r, k, v)
+        r.run(cap - 1, 1900)
+        self.assertTrue(r.e.active)
+        for kph in (cap + 2, cap - 1) * 2:              # 在上限附近慢慢來回，各 0.75 秒
+          for _ in range(15):
+            r.x = 1900.0                               # 固定距離，只看車速
+            self.assertTrue(r.step(kph))
+        for _ in range(12):
+          r.x = 1900.0
+          r.step(cap + 4)
+        self.assertFalse(r.e.active)
+        for _ in range(20):                            # 交回後要回到上限以下才再切
+          r.x = 1900.0
+          self.assertFalse(r.step(cap + 2))
+        r.x = 1900.0
+        self.assertTrue(r.step(cap - 1))
+
+  def test_one_frame_without_the_signal_does_not_release(self):
+    r = Road([(1, 500.0, "signal")])
+    r.run(50, 450)
+    signals, r.signals = r.signals, []
+    self.assertTrue(r.step(50))
+    r.signals = signals
+    self.assertTrue(r.step(50))
 
   def test_stacked_or_adjacent_needs_below_70(self):
     for attr in ("ambiguous", "adjacent"):
@@ -231,6 +269,19 @@ class TestSpeedCamera(unittest.TestCase):
     self.assertEqual(self.drive(74, 15)[0], [])
     self.assertEqual(len(self.drive(76, 15)[0]), 2)
 
+  def test_at_once_and_not_back_and_forth(self):
+    enter = CameraDecider.enter_m(76 / 3.6, 70, False)
+    n = [0]
+    def kph(x):                                        # 車速在觸發速度 70 上下跳動
+      n[0] += 1
+      return 76 if x < 600 - enter + 2 else (69, 71)[n[0] % 2]
+    ev, _ = self.drive(kph, 10)
+    self.assertEqual([a for _, a in ev], [True, False])
+    self.assertAlmostEqual(ev[0][0], 600 - enter, delta=76 / 3.6 * DT + 0.1)
+    n[0] = 0
+    ev, _ = self.drive(lambda x: kph(x) if x < 1400 else 60, 10, section=1000.0, until=2200)   # 區間內也一樣
+    self.assertEqual([a for _, a in ev], [True, False])
+
   def test_holds_until_passed_even_after_slowing(self):
     ev, alerts = self.drive(lambda x: 80 if x < 520 else 50, 5)
     self.assertEqual([a for _, a in ev], [True, False])
@@ -297,10 +348,17 @@ class TestCurve(unittest.TestCase):
   def test_switches_before_and_holds_through(self):
     ev = self.drive(lambda x: 90 if x < 400 else 40)                    # 彎前就減到很慢：照樣維持到過彎
     self.assertEqual([a for _, a in ev], [True, False])
-    self.assertAlmostEqual(ev[0][0], 600 - 290.6 + 25 * 0.25, delta=3)
+    self.assertAlmostEqual(ev[0][0], 600 - 290.6, delta=25 * DT + 0.5)   # 當幀就切
     self.assertGreater(ev[1][0], 600)
     ev = self.drive(90)
     self.assertAlmostEqual(ev[1][0], 695 + 10 + 25 * 0.5, delta=3)
+
+  def test_not_back_and_forth_at_the_threshold(self):
+    n = [0]
+    def kph(x):                                        # 0.35 g = 66.7 km/h
+      n[0] += 1
+      return (66, 68)[n[0] % 2]
+    self.assertEqual([a for _, a in self.drive(kph)], [True, False])
 
   def test_profiles_switch_in_order(self):
     on = [self.drive(90, p)[0][0] for p in ("long", "mid", "short")]

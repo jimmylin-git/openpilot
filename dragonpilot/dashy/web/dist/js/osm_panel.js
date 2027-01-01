@@ -66,8 +66,7 @@
   function render(d) {
     var list = box.lastChild;
     list.textContent = '';
-    list.appendChild(row(tr('GPS Status'), d.gps_text, null,
-      tr('Also locates for up to 10 minutes after starting up or parking, and turns the GPS off once located.')));
+    list.appendChild(row(tr('GPS Status'), d.gps_text, null, d.gps_description));
     list.appendChild(row(tr('Map Update'), d.check_text, button('btn-outline', tr('Check'), d.can_check, function () { act('osm_check'); }),
       tr('Checked automatically once a day. New versions are only installed while parked.')));
     d.regions.forEach(function (r) {
@@ -94,7 +93,7 @@
     if (nav && nav.style.display !== 'none') nav.style.display = 'none';
     var toggle = document.querySelector('input[data-param="dp_lon_lbm"]');
     if (!toggle || toggle.parentNode.querySelector('.osm-page-btn')) return;
-    toggle.parentNode.insertBefore(button('btn-outline osm-page-btn', PAGE, true, function (ev) {
+    toggle.parentNode.insertBefore(button('btn-primary osm-page-btn', tr('OSM/E2E Settings'), true, function (ev) {
       ev.stopPropagation();   // 整列點下去會切換 LBM
       var n = navItem(PAGE);
       if (n) n.click();

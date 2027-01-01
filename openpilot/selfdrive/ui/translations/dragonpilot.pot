@@ -202,11 +202,14 @@ msgid "dashy - dragonpilot's all-in-one system hub.<br><br>Visit http://&lt;devi
 msgstr ""
 
 #: dragonpilot/settings/min-feat.lon.lbm.py
+msgid "Not for eGPU"
+msgstr ""
+
 msgid "Long Blend Mode (LBM)"
 msgstr ""
 
 #: dragonpilot/settings/min-feat.lon.lbm.py
-msgid "Blends ACC and e2e longitudinal control based on brake-press predictions; pure e2e below 20 km/h."
+msgid "Blends ACC and e2e longitudinal control based on brake-press predictions; pure e2e below 20 km/h. With the eGPU model running, pure e2e starts below 70 km/h and ends above 80 km/h."
 msgstr ""
 
 #: dragonpilot/settings/min-feat.lon.traffic-stop.py
@@ -646,7 +649,7 @@ msgstr ""
 msgid "Dynamic Turn Speed Control (DTSC)"
 msgstr ""
 
-msgid "DTSC automatically adjusts the vehicle's predicted speed based on upcoming road curvature and grip conditions.<br>Originally from the openpilot TACO branch."
+msgid "DTSC automatically adjusts the vehicle's predicted speed based on upcoming road curvature and grip conditions.<br>Based on dragonpilot DTSC (Rick Lan), concept from the openpilot TACO branch."
 msgstr ""
 
 msgid "Enable Human Turn Detection (HTD)"
@@ -786,6 +789,10 @@ msgstr ""
 
 #: dragonpilot/settings/min-feat.lon.osm-e2e.py
 msgid "Also switch to e2e before junctions that have no traffic light on the map. Useful where OSM has few traffic lights marked (most of mainland China); small side streets will also trigger it. Not used on motorways or above 80 km/h. Applied live."
+msgstr ""
+
+#: dragonpilot/selfdrive/ui/layouts/settings/dragonpilot.py
+msgid "OSM/E2E Settings"
 msgstr ""
 
 #: dragonpilot/selfdrive/ui/layouts/settings/osm_panel.py

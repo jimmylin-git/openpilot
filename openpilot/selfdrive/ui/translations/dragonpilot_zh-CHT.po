@@ -51,6 +51,9 @@ msgid "Accel EQ"
 msgstr "加速等化器 (Accel EQ)"
 
 #: dragonpilot/settings/min-feat.lon.lbm.py
+msgid "Not for eGPU"
+msgstr "不建議EGPU使用"
+
 msgid "Long Blend Mode (LBM)"
 msgstr "縱向混合模式 (LBM)"
 
@@ -59,8 +62,8 @@ msgid "Adaptive Personality Mode (APM)"
 msgstr "自適駕駛風格 (APM)"
 
 #: dragonpilot/settings/min-feat.lon.lbm.py
-msgid "Blends ACC and e2e longitudinal control based on brake-press predictions; pure e2e below 20 km/h."
-msgstr "依踩煞車預測機率混合 ACC 與 e2e 縱向控制；20 km/h 以下純 e2e。"
+msgid "Blends ACC and e2e longitudinal control based on brake-press predictions; pure e2e below 20 km/h. With the eGPU model running, pure e2e starts below 70 km/h and ends above 80 km/h."
+msgstr "依踩煞車預測機率混合 ACC 與 e2e 縱向控制；20 km/h 以下純 e2e。eGPU 大模型執行時，70 km/h 以下開啟純 e2e，80 km/h 以上關閉。"
 
 #: dragonpilot/settings/min-feat.lon.traffic-stop.py
 msgid "Red Light Stop Distance Adjustment (beta)"
@@ -646,8 +649,8 @@ msgstr "Sport"
 msgid "Dynamic Turn Speed Control (DTSC)"
 msgstr "動態轉彎速度控制 (DTSC)"
 
-msgid "DTSC automatically adjusts the vehicle's predicted speed based on upcoming road curvature and grip conditions.<br>Originally from the openpilot TACO branch."
-msgstr "DTSC 依前方道路曲率與抓地力自動調整預測速度。<br>源自 openpilot TACO 分支。"
+msgid "DTSC automatically adjusts the vehicle's predicted speed based on upcoming road curvature and grip conditions.<br>Based on dragonpilot DTSC (Rick Lan), concept from the openpilot TACO branch."
+msgstr "DTSC 依前方道路曲率與抓地力自動調整預測速度。<br>源自 dragonpilot DTSC（Rick Lan），概念來自 openpilot TACO 分支。"
 
 msgid "Enable Human Turn Detection (HTD)"
 msgstr "啟用人工轉向偵測 (HTD)"
@@ -827,6 +830,10 @@ msgstr "+ 沒標號誌的路口也切"
 #: dragonpilot/settings/min-feat.lon.osm-e2e.py
 msgid "Also switch to e2e before junctions that have no traffic light on the map. Useful where OSM has few traffic lights marked (most of mainland China); small side streets will also trigger it. Not used on motorways or above 80 km/h. Applied live."
 msgstr "地圖上沒標號誌的路口也切到 e2e。適合 OSM 很少標號誌的地方（中國大陸大多如此），但小巷口也會切。國道、時速 80 公里以上不切。立即生效。"
+
+#: dragonpilot/selfdrive/ui/layouts/settings/dragonpilot.py
+msgid "OSM/E2E Settings"
+msgstr "OSM/E2E設定"
 
 #: dragonpilot/selfdrive/ui/layouts/settings/osm_panel.py
 msgid "OSM Map"
@@ -1120,3 +1127,12 @@ msgstr "上路後開始定位"
 
 msgid "Also locates for up to 10 minutes after starting up or parking, and turns the GPS off once located."
 msgstr "開機或熄火後也會先定位，最多 10 分鐘，定位成功就關閉 GPS 省電。"
+
+msgid "Locating"
+msgstr "定位中"
+
+msgid "Not located, still trying"
+msgstr "定位失敗，持續嘗試中"
+
+msgid "Located, within {1} m"
+msgstr "已定位，誤差約 {1} 公尺"

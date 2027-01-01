@@ -13,11 +13,21 @@ from dragonpilot.selfdrive.ui.layouts.settings.dragonpilot import OSM_SECTION, P
 from dragonpilot.selfdrive.ui.lib.section_header import SectionHeader
 from dragonpilot.system.ui.lib.multilang import multilang, tr
 from openpilot.system.ui.lib.application import FontWeight, gui_app
+from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import DialogResult, Widget
 from openpilot.system.ui.widgets.button import Button, ButtonStyle
 from openpilot.system.ui.widgets.confirm_dialog import ConfirmDialog
 from openpilot.system.ui.widgets.label import gui_label
-from openpilot.system.ui.widgets.list_view import ListItem, ToggleAction, button_item, text_item
+from openpilot.system.ui.widgets.list_view import (
+  ITEM_BASE_HEIGHT,
+  ITEM_PADDING,
+  ITEM_TEXT_FONT_SIZE,
+  ITEM_TEXT_VALUE_COLOR,
+  ListItem,
+  ToggleAction,
+  button_item,
+  text_item,
+)
 from openpilot.system.ui.widgets.scroller_tici import LINE_COLOR, LINE_PADDING, Scroller
 from openpilot.system.ui.widgets.toggle import WIDTH as TOGGLE_WIDTH
 
@@ -26,16 +36,18 @@ REGIONS_EVERY = 5          # 地區開關每幾次刷新才重讀（自己按的
 MARGIN = 50
 HEADER_HEIGHT = 130
 BACK_WIDTH = 300
-SIDE_BUTTON_WIDTH = 300
+SIDE_BUTTON_WIDTH = 400
 SIDE_BUTTON_HEIGHT = 100
 SIDE_BUTTON_GAP = 40
+TITLE_NOTE_FONT_SIZE = 34
+TITLE_NOTE_GAP = 16
 
 
 class ToggleWithButtonAction(ToggleAction):
   """[按鈕] [開關]"""
-  def __init__(self, button_text: str, button_callback: Callable[[], None], **kwargs):
+  def __init__(self, button_text: str | Callable[[], str], button_callback: Callable[[], None], **kwargs):
     super().__init__(**kwargs)
-    self._button = Button(button_text, button_callback, font_size=42, button_style=ButtonStyle.LIST_ACTION, border_radius=50, text_padding=0)
+    self._button = Button(button_text, button_callback, font_size=42, font_weight=FontWeight.BOLD, button_style=ButtonStyle.PRIMARY, border_radius=50, text_padding=0)
 
   def get_width_hint(self) -> float:
     return SIDE_BUTTON_WIDTH + SIDE_BUTTON_GAP + TOGGLE_WIDTH
@@ -49,10 +61,28 @@ class ToggleWithButtonAction(ToggleAction):
     return super()._render(rl.Rectangle(rect.x + rect.width - TOGGLE_WIDTH, rect.y, TOGGLE_WIDTH, rect.height))
 
 
-def toggle_with_button_item(button_text: str, button_callback: Callable[[], None], title, description=None,
-                            initial_state: bool = False, callback=None, enabled=True) -> ListItem[ToggleWithButtonAction]:
+class NotedListItem(ListItem):
+  """標題後面接一段灰色小字"""
+  def __init__(self, *args, title_note: str | Callable[[], str] | None = None, **kwargs):
+    super().__init__(*args, **kwargs)
+    self._title_note = title_note
+
+  def _render(self, rect):
+    super()._render(rect)
+    note = self._title_note() if callable(self._title_note) else self._title_note
+    if not note or not self.is_visible:
+      return
+    title_size = measure_text_cached(self._font, self.title, ITEM_TEXT_FONT_SIZE)
+    note_size = measure_text_cached(self._font, note, TITLE_NOTE_FONT_SIZE)
+    # 和標題文字底部大致對齊
+    y = self._rect.y + (ITEM_BASE_HEIGHT + title_size.y) / 2 - note_size.y - (title_size.y - note_size.y) * 0.2
+    rl.draw_text_ex(self._font, note, rl.Vector2(self._rect.x + ITEM_PADDING + title_size.x + TITLE_NOTE_GAP, y), TITLE_NOTE_FONT_SIZE, 0, ITEM_TEXT_VALUE_COLOR)
+
+
+def toggle_with_button_item(button_text: str | Callable[[], str], button_callback: Callable[[], None], title, description=None,
+                            initial_state: bool = False, callback=None, enabled=True, title_note=None) -> ListItem[ToggleWithButtonAction]:
   action = ToggleWithButtonAction(button_text, button_callback, initial_state=initial_state, callback=callback, enabled=enabled)
-  return ListItem(title=title, description=description, action_item=action)
+  return NotedListItem(title=title, description=description, action_item=action, title_note=title_note)
 
 
 class ListScroller(Scroller):
@@ -89,7 +119,7 @@ class OsmLayout(DragonpilotLayout):
     check = button_item(lambda: tr("Map Update"), lambda: tr("Check"), lambda: tr("Checked automatically once a day. New versions are only installed while parked."),
                         callback=self._on_check, enabled=lambda: self._map.can_check)
     check.action_item.set_value(lambda: self._map.check_text)
-    self._toggles["txt_gps"] = text_item(lambda: tr("GPS Status"), lambda: self._map.gps_text, lambda: tr("Also locates for up to 10 minutes after starting up or parking, and turns the GPS off once located."))
+    self._toggles["txt_gps"] = text_item(lambda: tr("GPS Status"), lambda: self._map.gps_text, (lambda: self._map.gps_description) if self._map.gps_description else None)
     self._toggles["title_map"] = SectionHeader("OSM Map")
     self._toggles["btn_check"] = check
     for region in self._map.regions:

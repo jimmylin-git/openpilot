@@ -11,7 +11,7 @@ from openpilot.common.time_helpers import system_time_valid, time_source
 from openpilot.common.params import Params
 from openpilot.common.serial import Serial
 from openpilot.common.swaglog import cloudlog
-from openpilot.common.hardware import COMMA_HARDWARE
+from openpilot.common.hardware import COMMA_HARDWARE, HARDWARE
 from openpilot.common.gpio import gpio_init, gpio_set
 from openpilot.common.hardware.comma.pins import GPIO
 from openpilot.system.ubloxd import agps, phone_assist
@@ -27,6 +27,10 @@ UBLOX_BACKUP_RESTORE_MSG = b"\xb5\x62\x09\x14\x08\x00\x03"
 UBLOX_ASSIST_ACK = b"\xb5\x62\x13\x60\x08\x00"
 
 ASSIST_RETRY_S = 60.  # dp - after a failed AssistNow download
+
+CFG_GNSS = b"\xB5\x62\x06\x3E"
+GNSS_ID_GALILEO = 2
+galileo_failed = False
 
 
 def needs_reinit(dat: bytes) -> bool:
@@ -201,6 +205,52 @@ def send_position(pigeon: TTYPigeon) -> None:
   pigeon.send_with_ack(msg, ack=UBLOX_ASSIST_ACK)
 
 
+def galileo_enabled(pigeon: TTYPigeon, timeout: float = 0.5) -> bool | None:
+  """dp - from UBX-CFG-GNSS. None: no answer, or a chip that doesn't list Galileo"""
+  pigeon.send(add_ubx_checksum(CFG_GNSS + b"\x00\x00"))
+  dat = b''
+  st = time.monotonic()
+  while time.monotonic() - st < timeout:
+    dat += pigeon.receive()
+    i = dat.find(CFG_GNSS)
+    if i >= 0 and len(dat) >= i + 6 and len(dat) >= (end := i + 6 + struct.unpack_from("<H", dat, i + 4)[0]) + 2:
+      # header of 4 bytes, then per GNSS: id, reserved channels, max channels, -, flags (u32, bit 0 = enabled)
+      return next((bool(dat[b + 4] & 1) for b in range(i + 10, end - 7, 8) if dat[b] == GNSS_ID_GALILEO), None)
+    time.sleep(0.001)
+  return None
+
+
+def enable_galileo(pigeon: TTYPigeon) -> None:
+  """dp - comma three: more satellites. Off by default in the u-blox M8, openpilot doesn't set it.
+  Per u-blox (UBX-21004937): wait 0.5 s after the ACK, then a hardware reset. That drops what isn't saved, so save it in the
+  battery backed RAM first (not the ports: init_baudrate sets those). Whatever goes wrong, GPS + GLONASS go on as before."""
+  global galileo_failed
+  if galileo_failed or HARDWARE.get_device_type() != "tici":
+    return
+  galileo_failed = True   # until it works: don't lose time with it in every re-init
+  try:
+    if (enabled := galileo_enabled(pigeon)) is not False:
+      galileo_failed = not enabled
+      cloudlog.warning("Galileo is on" if enabled else "Galileo not supported")
+      return
+    # one block: Galileo, 4 channels reserved, 8 at most (the chip's defaults), signal E1, enable
+    pigeon.send(add_ubx_checksum(CFG_GNSS + struct.pack("<HBBBBBBBBI", 12, 0, 0, 0xFF, 1, GNSS_ID_GALILEO, 4, 8, 0, 0x01010001)))
+    if not pigeon.wait_for_ack():
+      return
+    time.sleep(0.5)
+    # UBX-CFG-CFG: save everything but the ports and messages, in the battery backed RAM only
+    pigeon.send_with_ack(add_ubx_checksum(b"\xB5\x62\x06\x09" + struct.pack("<HIIIB", 13, 0, 0x1F18, 0, 0x01)))
+    # UBX-CFG-RST: keep all the data (hot start), hardware reset. Has no ACK
+    pigeon.send(add_ubx_checksum(b"\xB5\x62\x06\x04\x04\x00\x00\x00\x00\x00"))
+    time.sleep(1.0)
+    init_baudrate(pigeon)
+    galileo_failed = not galileo_enabled(pigeon)
+    cloudlog.warning("Galileo is still off after the reset" if galileo_failed else "Galileo turned on")
+  except Exception:
+    cloudlog.exception("failed to turn on Galileo")
+    init_baudrate(pigeon)
+
+
 def init_pigeon(pigeon: TTYPigeon) -> bool:
   # try initializing a few times
   for _ in range(10):
@@ -261,15 +311,18 @@ def init_pigeon(pigeon: TTYPigeon) -> bool:
   return True
 
 def deinitialize_and_exit(pigeon: TTYPigeon | None):
-  if pigeon is not None:
-    # controlled GNSS stop
-    pigeon.send(b"\xB5\x62\x06\x04\x04\x00\x00\x00\x08\x00\x16\x74")
-    # dp - keep what was received since the last save (every 5 min) for the next start
-    if time_source() == "gps":
-      save_almanac(pigeon)
-
-  # turn off power and exit cleanly
-  set_power(False)
+  try:
+    if pigeon is not None:
+      # controlled GNSS stop
+      pigeon.send(b"\xB5\x62\x06\x04\x04\x00\x00\x00\x08\x00\x16\x74")
+      # dp - comma three, which also locates offroad: keep what was received since the last save (every 5 min) for the next start
+      if HARDWARE.get_device_type() == "tici" and time_source() == "gps":
+        save_almanac(pigeon)
+  except Exception:
+    cloudlog.exception("failed to stop ublox cleanly")
+  finally:
+    # turn off power and exit cleanly
+    set_power(False)
   sys.exit(0)
 
 def send_time_and_position(pigeon: TTYPigeon) -> None:
@@ -294,6 +347,7 @@ def init(pigeon: TTYPigeon) -> None:
   time.sleep(1.0)
 
   init_baudrate(pigeon)
+  enable_galileo(pigeon)
   init_pigeon(pigeon)
 
   send_time_and_position(pigeon)
@@ -321,11 +375,13 @@ def run_receiving(duration: int = 0):
         continue  # dp - with a wrong time all of it looks expired; timed is getting the right one
       if not time_usable():
         continue
-      if msgs := phone_assist.ephemeris(datetime.now(UTC)):   # dp - opview brought it along
+      online = sm['deviceState'].networkType != log.DeviceState.NetworkType.none
+      msgs = phone_assist.ephemeris(datetime.now(UTC))   # dp - opview brought it along
+      if len(msgs) >= (agps.ENOUGH_SATS if online else 1):   # when almost expired, get better ones if possible
         cloudlog.warning(f"AGPS: {len(msgs)} messages from the phone")
         assist_messages = msgs
         break
-      if time.monotonic() >= next_download and sm['deviceState'].networkType != log.DeviceState.NetworkType.none:
+      if time.monotonic() >= next_download and online:
         try:
           assist_messages = agps.download()  # dp - in its own process, see agps.py
         except Exception:
