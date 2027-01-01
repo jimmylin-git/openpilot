@@ -9,7 +9,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
-from openpilot.common.usbgpu_bus_lock import usbgpu_bus_lock
+from openpilot.common.usbgpu_bus_lock import UsbGpuBusLockTimeout, usbgpu_bus_lock
 
 from cluster_utils import clamp
 
@@ -59,6 +59,8 @@ DEFAULT_H264_CHUNK_SIZE = 202752
 MAX_H264_CHUNK_SIZE = 1024 * 1024
 USBGPU_H264_MAX_CHUNK_SIZE = 32 * 1024
 USBGPU_H264_CHUNK_GAP_S = 0.002
+TURZX_LOCK_TIMEOUT_S = 0.25
+TURZX_LOCK_RETRY_S = 0.01
 _LIBUSB_DLL_DIR_HANDLE = None
 
 
@@ -373,7 +375,7 @@ class TuringUsbDisplay:
             print(f"Sending {name} command (ID {command_id})...")
         payload = self._encrypt_command_packet(packet)
         if not expect_response:
-            with usbgpu_bus_lock():
+            with usbgpu_bus_lock(TURZX_LOCK_TIMEOUT_S, "turzx command"):
                 self._write_payload_no_ack(
                     payload,
                     f"TURZX USB {name} command write failed",
@@ -552,10 +554,15 @@ class TuringUsbDisplay:
         limit = USBGPU_H264_MAX_CHUNK_SIZE if self.chunk_gap_s else len(chunk)
         for offset in range(0, len(chunk), limit):
             piece = chunk[offset:offset + limit]
-            self._send_h264_piece(
-                piece, is_last=is_last and offset + len(piece) == len(chunk),
-                wait_for_ack=wait_for_ack, require_ack_response=require_ack_response,
-            )
+            while True:
+                try:
+                    self._send_h264_piece(
+                        piece, is_last=is_last and offset + len(piece) == len(chunk),
+                        wait_for_ack=wait_for_ack, require_ack_response=require_ack_response,
+                    )
+                    break
+                except UsbGpuBusLockTimeout:
+                    time.sleep(TURZX_LOCK_RETRY_S)
             if self.chunk_gap_s:
                 time.sleep(self.chunk_gap_s)
 
@@ -579,6 +586,8 @@ class TuringUsbDisplay:
                     self._h264_flow_control(target_queue_depth=3)
             else:
                 self._send_h264_chunk_no_ack(chunk, is_last=is_last, drain_input=not self.fast_write)
+        except UsbGpuBusLockTimeout:
+            raise
         except Exception as exc:
             raise RuntimeError(f"TURZX USB H264 chunk upload failed: {exc}") from exc
 
@@ -711,7 +720,7 @@ class TuringUsbDisplay:
     def _write_payload_checked(self, payload: bytes, error_message: str, timeout_ms: int) -> bytes:
         if self._ep_out is None or self._ep_in is None:
             raise RuntimeError("USB endpoints are not open")
-        with self._usb_lock, usbgpu_bus_lock():
+        with self._usb_lock, usbgpu_bus_lock(TURZX_LOCK_TIMEOUT_S, "turzx command"):
             profile_stage = self._profile_start()
             self._clear_endpoint_halt()
             self._drain_input()
@@ -730,7 +739,7 @@ class TuringUsbDisplay:
     def _write_payload_no_ack(self, payload: bytes, error_message: str, timeout_ms: int) -> None:
         if self._ep_out is None:
             raise RuntimeError("USB OUT endpoint is not open")
-        with self._usb_lock, usbgpu_bus_lock():
+        with self._usb_lock, usbgpu_bus_lock(TURZX_LOCK_TIMEOUT_S, "turzx command"):
             profile_stage = self._profile_start()
             self._clear_endpoint_halt()
             self._drain_input()
@@ -780,7 +789,7 @@ class TuringUsbDisplay:
         if self._ep_out is None or self._ep_in is None:
             raise RuntimeError("USB OUT endpoint is not open")
 
-        with self._usb_lock, usbgpu_bus_lock():
+        with self._usb_lock, usbgpu_bus_lock(TURZX_LOCK_TIMEOUT_S, "turzx jpeg"):
             profile_stage = self._profile_start()
             self._clear_endpoint_halt()
             self._drain_input()
@@ -800,7 +809,7 @@ class TuringUsbDisplay:
         if self._ep_out is None:
             raise RuntimeError("USB OUT endpoint is not open")
 
-        with self._usb_lock, usbgpu_bus_lock():
+        with self._usb_lock, usbgpu_bus_lock(TURZX_LOCK_TIMEOUT_S, "turzx jpeg"):
             profile_stage = self._profile_start()
             if drain_input:
                 self._drain_input(
@@ -861,7 +870,7 @@ class TuringUsbDisplay:
         if self._ep_out is None or self._ep_in is None:
             raise RuntimeError("USB endpoints are not open")
 
-        with self._usb_lock, usbgpu_bus_lock():
+        with self._usb_lock, usbgpu_bus_lock(TURZX_LOCK_TIMEOUT_S, "turzx h264"):
             profile_stage = self._profile_start()
             payload = self._build_h264_chunk_payload(chunk, is_last=is_last)
             self._profile_add("usb.h264.payload", profile_stage)
@@ -896,7 +905,7 @@ class TuringUsbDisplay:
         if self._ep_out is None:
             raise RuntimeError("USB OUT endpoint is not open")
 
-        with self._usb_lock, usbgpu_bus_lock():
+        with self._usb_lock, usbgpu_bus_lock(TURZX_LOCK_TIMEOUT_S, "turzx h264"):
             profile_stage = self._profile_start()
             if drain_input:
                 self._drain_input(
@@ -926,6 +935,8 @@ class TuringUsbDisplay:
         self._frame_error_count = 0
 
     def _handle_frame_error(self, exc: Exception) -> None:
+        if isinstance(exc, UsbGpuBusLockTimeout):
+            raise exc
         if self._exception_indicates_disconnect(exc):
             self._mark_disconnected()
             raise RuntimeError("TURZX USB display disconnected") from exc

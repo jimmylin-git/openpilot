@@ -60,6 +60,14 @@ def test_partial_heartbeat_uses_bounded_startup_grace(tmp_path):
     assert supervisor.heartbeat_expired(heartbeat, 100, 190)
 
 
+def test_render_loop_heartbeat_is_not_gated_on_usb_capacity():
+    source = (Path(__file__).resolve().parents[1] / "main.py").read_text(encoding="utf-8")
+    heartbeat = source.index('if heartbeat_path and time.monotonic() >= next_heartbeat:')
+    usb_ready = source.index('usb_frame_ready =', heartbeat - 400)
+    assert usb_ready < heartbeat
+    assert "usb_frame_ready and" not in source[heartbeat - 80:heartbeat + 80]
+
+
 class EgpuParams:
     def __init__(self):
         self.flags = {
@@ -94,6 +102,10 @@ def test_egpu_startup_waits_for_model_then_stability(monkeypatch):
     supervisor.wait_for_egpu_startup(params, lambda: False)
     assert now[0] >= supervisor.EGPU_STABILITY_DELAY_S + 1.0
     assert now[0] < supervisor.EGPU_STABILITY_DELAY_S + 1.2
+
+
+def test_egpu_startup_wait_covers_model_load_budget():
+    assert supervisor.EGPU_STARTUP_TIMEOUT_S > 120.0
 
 
 def test_egpu_startup_wait_is_bounded_and_failure_immediate(monkeypatch):
@@ -316,8 +328,9 @@ def test_cluster_initialization_is_atomic_with_egpu_bus():
         node for node in usb_display.body if isinstance(node, ast.FunctionDef) and node.name == "_send_command")
     send_source = ast.unparse(send_command)
     no_ack = send_source.index("if not expect_response:")
-    assert send_source.index("with usbgpu_bus_lock():", no_ack) < send_source.index("time.sleep(no_ack_gap_s)", no_ack)
-    assert send_source.index("with usbgpu_bus_lock():", no_ack) < send_source.index("self._drain_input", no_ack)
+    lock = send_source.index("with usbgpu_bus_lock", no_ack)
+    assert lock < send_source.index("time.sleep(no_ack_gap_s)", no_ack)
+    assert lock < send_source.index("self._drain_input", no_ack)
 
 
 def test_tici_launch_keeps_aux_host_for_turzx_and_grants_usb_access():
