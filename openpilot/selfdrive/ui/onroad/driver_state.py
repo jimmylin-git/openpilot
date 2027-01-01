@@ -47,9 +47,8 @@ class ArcData:
 
 
 class DriverStateRenderer(Widget):
-  def __init__(self, bottom_margin: int = 0):
+  def __init__(self):
     super().__init__()
-    self._bottom_margin = bottom_margin  # dp - room for the perf info bar below the icon
     # Initial state with NumPy arrays
     self.face_kpts_draw = DEFAULT_FACE_KPTS_3D.copy()
     self.is_active = False
@@ -167,7 +166,7 @@ class DriverStateRenderer(Widget):
     width, height = self._rect.width, self._rect.height
     offset = UI_BORDER_SIZE + BTN_SIZE // 2
     self.position_x = self._rect.x + (width - offset if self.is_rhd else offset)
-    self.position_y = self._rect.y + height - offset - self._bottom_margin
+    self.position_y = self._rect.y + height - offset
 
     # Pre-calculate the face lines positions
     positioned_keypoints = self.face_keypoints_transformed + np.array([self.position_x, self.position_y])

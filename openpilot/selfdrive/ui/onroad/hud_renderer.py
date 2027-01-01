@@ -11,8 +11,6 @@ from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.multilang import tr
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
-from openpilot.selfdrive.ui.onroad.alert_renderer import ALERT_HEIGHTS, ALERT_MARGIN, AlertSize, get_alert  # dp
-from dragonpilot.selfdrive.ui.onroad.osm_e2e_badge import EXP_ICON, OsmE2eBadge  # dp
 
 # Constants
 SET_SPEED_NA = 255
@@ -23,8 +21,6 @@ CRUISE_DISABLED_CHAR = '–'
 PERF_FONT_SIZE = 50
 PERF_PADDING = 14
 PERF_MARGIN_BOTTOM = 0
-PERF_BAR_HEIGHT = PERF_FONT_SIZE + 2 * PERF_PADDING  # the driver icon sits above it, see augmented_road_view.py
-PERF_MIN_GAP = 16  # between the fields, below it the font gets smaller
 PERF_BG_COLOR = rl.Color(0, 0, 0, 160)
 
 # dp - eGPU (chestnut) HUD icon, right-middle (aligned with top-right badge
@@ -105,10 +101,6 @@ class HudRenderer(Widget):
       UI_CONFIG.wheel_icon_size,
     )
 
-    # dp - OSM/E2E labels; the badge turns into the experimental icon while they request E2E
-    self._osm_e2e = OsmE2eBadge()
-    self._exp_img = gui_app.texture(EXP_ICON, UI_CONFIG.wheel_icon_size, UI_CONFIG.wheel_icon_size)
-
     # dp - eGPU (chestnut) icon textures, 2x size (native resolution)
     self._egpu_imgs = {
       ChestnutState.LOADING: gui_app.texture("icons_mici/chestnut.png", 144, EGPU_ICON_HEIGHT),
@@ -121,7 +113,6 @@ class HudRenderer(Widget):
   def _update_state(self) -> None:
     """Update HUD state based on car state and controls state."""
     sm = ui_state.sm
-    self._osm_e2e.update()  # dp
     if not ui_state.received_since_started("carState"):
       self.is_cruise_set = False
       self.set_speed = SET_SPEED_NA
@@ -171,7 +162,6 @@ class HudRenderer(Widget):
     # dp - top-right dragonpilot badge and right-middle eGPU (chestnut) status icon
     self._draw_dp_logo(rect)
     self._draw_egpu_icon(rect)
-    self._draw_osm_e2e(rect)
 
     # dp - perf info bar instead of torque bar (dplcc)
     self._draw_performance_info(rect)
@@ -181,20 +171,8 @@ class HudRenderer(Widget):
     center_x = int(rect.x + rect.width - UI_CONFIG.border_size - UI_CONFIG.button_size / 2)
     center_y = int(rect.y + UI_CONFIG.border_size + UI_CONFIG.button_size / 2)
     rl.draw_circle(center_x, center_y, UI_CONFIG.button_size / 2, COLORS.BLACK_TRANSLUCENT)
-    img = self._exp_img if self._osm_e2e.e2e else self._dp_wheel_img
-    pos = rl.Vector2(center_x - img.width / 2, center_y - img.height / 2)
-    rl.draw_texture_ex(img, pos, 0.0, 1.0, COLORS.WHITE)
-
-  def _draw_osm_e2e(self, rect: rl.Rectangle) -> None:
-    """Left middle: between the MAX box and the driver icon, or the alert when one is shown."""
-    alert = get_alert(ui_state.sm)
-    if alert and alert.size == AlertSize.full:
-      return
-    top = rect.y + 45 + UI_CONFIG.set_speed_height + 20
-    bottom = rect.y + rect.height - UI_CONFIG.border_size - UI_CONFIG.button_size - PERF_BAR_HEIGHT - PERF_MARGIN_BOTTOM - 20
-    if alert:
-      bottom = min(bottom, rect.y + rect.height - ALERT_HEIGHTS.get(alert.size, rect.height) + ALERT_MARGIN - 20)
-    self._osm_e2e.draw_two_lines(rect.x + 46, top, bottom, 200, 42)
+    pos = rl.Vector2(center_x - self._dp_wheel_img.width / 2, center_y - self._dp_wheel_img.height / 2)
+    rl.draw_texture_ex(self._dp_wheel_img, pos, 0.0, 1.0, COLORS.WHITE)
 
   def _draw_egpu_icon(self, rect: rl.Rectangle) -> None:
     # dp - color = state, same mapping as the sidebar home-button icon
@@ -267,41 +245,27 @@ class HudRenderer(Widget):
     if rect.width <= 0 or rect.height <= 0:
       return
     stats = self._get_perf_stats()
-    # label, value, a usual value: a field is at least as wide as that, so the others do not move with every digit
     items = [
-      (tr('Lead Dist'), self.lead_dist, "88m"),
-      (tr('CPU Temp'), stats.get('cpu_temp', '-'), "88°C"),
-      (tr('Memory'), stats.get('mem_usage', '-'), "88%"),
-      (tr('Disk Free'), stats.get('disk_free', '-'), "88G"),
-      (tr('Steering Angle'), f"{self.steering_angle_deg:.0f}°", "-8°"),
+      f"{tr('Lead Dist')} {self.lead_dist}",
+      f"{tr('CPU Temp')} {stats.get('cpu_temp', '-')}",
+      f"{tr('Memory')} {stats.get('mem_usage', '-')}",
+      f"{tr('Disk Free')} {stats.get('disk_free', '-')}",
+      f"{tr('Steering Angle')} {self.steering_angle_deg:.0f}°",
     ]
+    measurements = [measure_text_cached(self._perf_font, text, PERF_FONT_SIZE) for text in items]
     bar_width = max(rect.width - 20, 0)
-    bar_height = PERF_BAR_HEIGHT
+    bar_height = PERF_FONT_SIZE + 2 * PERF_PADDING
     bar_x = rect.x + (rect.width - bar_width) / 2
     bar_y = rect.y + rect.height - bar_height - PERF_MARGIN_BOTTOM
     if bar_y < rect.y + PERF_MARGIN_BOTTOM:
       bar_y = rect.y + PERF_MARGIN_BOTTOM
     rl.draw_rectangle_rounded(rl.Rectangle(bar_x, bar_y, bar_width, bar_height), 0.2, 8, PERF_BG_COLOR)
-
-    def widths(size: int) -> list[float]:
-      return [max(measure_text_cached(self._perf_font, f"{label} {v}", size).x for v in (value, usual)) for label, value, usual in items]
-
-    # the same gap between all fields and at both ends
-    font_size = PERF_FONT_SIZE
-    field_widths = widths(font_size)
-    room = bar_width - PERF_MIN_GAP * (len(items) + 1)
-    if 0 < room < sum(field_widths):
-      font_size = max(int(font_size * room / sum(field_widths)), 1)
-      field_widths = widths(font_size)
-    gap = (bar_width - sum(field_widths)) / (len(items) + 1)
-    text_y = bar_y + (bar_height - font_size) / 2
-    cursor_x = bar_x + gap
-    for i, ((label, value, _), field_width) in enumerate(zip(items, field_widths, strict=True)):
-      text = f"{label} {value}"
-      text_x = cursor_x + (field_width - measure_text_cached(self._perf_font, text, font_size).x) / 2
+    slot_width = bar_width / len(items)
+    text_y = bar_y + PERF_PADDING
+    for i, (text, measurement) in enumerate(zip(items, measurements)):
+      cursor_x = bar_x + (i * slot_width) + (slot_width - measurement.x) / 2
       text_color = rl.Color(255, 188, 0, 200) if i == 0 and self.lead_dist != "-" and self.lead_dist_raw < 15.0 else rl.WHITE
-      rl.draw_text_ex(self._perf_font, text, rl.Vector2(text_x, text_y), font_size, 0, text_color)
-      cursor_x += field_width + gap
+      rl.draw_text_ex(self._perf_font, text, rl.Vector2(cursor_x, text_y), PERF_FONT_SIZE, 0, text_color)
 
   def _get_perf_stats(self) -> dict[str, str]:
     with self._perf_lock:
@@ -347,6 +311,6 @@ class HudRenderer(Widget):
   def _read_disk_free() -> str:
     try:
       free_gb = shutil.disk_usage("/data").free / (1024 ** 3)
-      return f"{int(free_gb)}G" if free_gb >= 1.0 else f"{free_gb * 1024:.0f}MB"
+      return f"{free_gb:.1f}G" if free_gb >= 1.0 else f"{free_gb * 1024:.0f}MB"
     except Exception:
       return "-"

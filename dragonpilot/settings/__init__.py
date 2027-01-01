@@ -53,14 +53,13 @@ SECTION_ORDER = [
   "Longitudinal",
   "UI",
   "Device",
-  "OSM/E2E",  # own page, opened with the button next to LBM
   # Upstream openpilot toggle mirrors (dashy-only, gated by `condition: "DASHY"`).
   "Openpilot",
   "Developer",
 ]
 
 # Brand-gated sections: the whole header + its items are hidden when the
-# condition doesn't match. Generic sections (Lateral/UI/...) are
+# current car's brand doesn't match. Generic sections (Lateral/UI/...) are
 # unconditional.
 SECTION_CONDITIONS = {
   "Toyota / Lexus": "brand == 'toyota'",
@@ -68,16 +67,13 @@ SECTION_CONDITIONS = {
   "HKG":            "brand == 'hyundai'",
   "VAG":            "brand == 'volkswagen'",
   "Mazda":          "brand == 'mazda'",
-  # only with Longitudinal Mode (Developer) set to openpilot, nothing in them works with the stock ACC
-  "Longitudinal":   "opLongSelected",
-  "OSM/E2E":        "opLongSelected",
 }
 
 _UI_REQUIRED_KEYS = {"section", "key", "type", "title"}
 _KNOWN_ITEM_KEYS = _UI_REQUIRED_KEYS | {
   # UI-side optional fields
   "description", "default", "min_val", "max_val", "step", "suffix",
-  "special_value_text", "options", "width", "brands", "condition",
+  "special_value_text", "options", "brands", "condition",
   "depends_on", "param_name", "callback",
   # Setting a needs_restart param also writes OnroadCycleRequested on save
   # (dashy), mirroring upstream's TogglesLayout. Behavioral only — ignored by
@@ -91,10 +87,6 @@ _KNOWN_ITEM_KEYS = _UI_REQUIRED_KEYS | {
   # text_input_item: text field that POSTs typed value to the named action endpoint.
   # action_item: button that POSTs to the named action endpoint with no payload.
   "action",
-  # Toggle with an extra button that opens the page of another section (osm_panel.py, js/osm_panel.js).
-  "open_page",
-  # Small grey text after the title. The device draws it on open_page toggles only.
-  "title_note",
   # Param-storage fields (consumed by generate_settings.py, ignored by UI)
   "flags", "param_type",
   # Exposes this param to a consumer, via a table generate_dp_params.py writes at

@@ -26,9 +26,6 @@ from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroa
 from openpilot.common.version import get_build_metadata
 from openpilot.common.hardware import HARDWARE
 from dragonpilot.selfdrive.controls.lib.lat_alka import alka_enabled
-from openpilot.system.opview.common import opview_enabled  # dp - opview
-from dragonpilot.selfdrive.selfdrived.opview import blocking_not_running  # dp - opview
-from dragonpilot.selfdrive.selfdrived.osm import without_osm_procs  # dp - 動態 E2E（OSM）
 
 
 REPLAY = "REPLAY" in os.environ
@@ -114,7 +111,6 @@ class SelfdriveD:
     self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
     self.chestnut_loading = self.params.get_bool("ChestnutLoading")
     self.chestnut_active = self.params.get("ChestnutActive")
-    self.dp_opview = opview_enabled(self.params)  # dp - opview
     openpilot_enabled = self.params.get_bool("OpenpilotEnabledToggle")
 
     car_recognized = self.CP.brand != 'mock'
@@ -274,10 +270,6 @@ class SelfdriveD:
         elif ts_ext.trafficStopBraking:
           self.events.add(EventName.trafficStopBraking)
 
-      # dp - 動態 E2E（OSM）：前方測速照相（沒接合也顯示）
-      if self.sm.alive['longitudinalPlanExt'] and ts_ext.osmE2e.camAlert:
-        self.events.add(EventName.speedCameraAhead)
-
       if self.CP.notCar:
         # wait for everything to init first
         if self.sm.frame > int(2. / DT_CTRL) and self.initialized:
@@ -397,9 +389,8 @@ class SelfdriveD:
     if self.big_model_active and big_failed:
       self.events.add(EventName.bigModelFailed)
 
-    not_running = {p.name for p in self.sm['managerState'].processes if not p.running and p.shouldBeRunning}
-    not_running = blocking_not_running(not_running, self.dp_opview)  # dp - opview: a dead phone display must not block engagement (A8)
-    not_running = without_osm_procs(not_running)  # dp - osm_mapd / gps_ins_fuser only feed the optional e2e request
+    # opview: phone display only; webrtcd/stream_encoderd dying must not block engage (A8)
+    not_running = {p.name for p in self.sm['managerState'].processes if not p.running and p.shouldBeRunning} - {'webrtcd', 'stream_encoderd'}
     if self.sm.recv_frame['managerState'] and len(not_running):
       if not_running != self.not_running_prev:
         cloudlog.event("process_not_running", not_running=not_running, error=True)
@@ -619,7 +610,6 @@ class SelfdriveD:
     while not evt.is_set():
       self.chestnut_loading = self.params.get_bool("ChestnutLoading")
       self.chestnut_active = self.params.get("ChestnutActive")
-      self.dp_opview = opview_enabled(self.params)  # dp - opview: manager starts the stream as soon as the toggle flips
       self.is_metric = self.params.get_bool("IsMetric")
       self.is_ldw_enabled = self.params.get_bool("IsLdwEnabled")
       self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
