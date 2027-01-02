@@ -432,7 +432,7 @@ def main(demo=False):
   # messaging
   pub_socks = ["modelV2", "drivingModelData", "cameraOdometry", "modelExt"] + (["chestnutGpuState"] if CHESTNUT else [])
   pm = PubMaster(pub_socks)
-  sm = SubMaster(["deviceState", "carState", "narrowRoadCameraState", "extrinsicsCalibration", "driverMonitoringState",
+  sm = SubMaster(["deviceState", "pandaStates", "carState", "narrowRoadCameraState", "extrinsicsCalibration", "driverMonitoringState",
                   "carControl", "controlsState", "lateralDelay"])
 
   publish_state = PublishState()
@@ -566,6 +566,11 @@ def main(demo=False):
     except Exception:
       if not model.chestnut:
         raise
+      ignition_off = sm.seen["pandaStates"] and not any(p.ignitionLine or p.ignitionCan for p in sm["pandaStates"])
+      if ignition_off:
+        cloudlog.warning("big model stopped after ignition off; waiting for manager shutdown")
+        time.sleep(0.1)
+        continue
       # fallback to small model
       cloudlog.exception("big model failed, fall back to small")
       params.put_bool("ChestnutActive", False)
