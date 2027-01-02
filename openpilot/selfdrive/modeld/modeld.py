@@ -351,16 +351,22 @@ class ModelState:
 def main(demo=False):
   cloudlog.warning("modeld init")
 
-  # Only an enumerated Chestnut can use the big model. A car USB cable or power
-  # transient must continue on the stock model instead of cycling onroad.
-  CHESTNUT = chestnut_compiled() and chestnut_present()
-  if CHESTNUT:
-    patch_fetch_fw()
-    from tinygrad.runtime.ops_amd import AMDDevice
-    AMDDevice.wait_timeout_ms = 3000
+  # Decide after the boot delay so a Chestnut still enumerating behind the USB
+  # host role switch can be selected on the first onroad transition.
+  big_model_ready = chestnut_compiled()
+  CHESTNUT = False
   params = Params()
-  params.put_bool("ChestnutLoading", CHESTNUT)
+  params.put_bool("ChestnutLoading", big_model_ready)
   params.remove("ChestnutActive")
+
+  if big_model_ready:
+    cloudlog.warning(f"waiting {CHESTNUT_LOAD_START_DELAY:g}s before checking Chestnut and loading big model")
+    time.sleep(CHESTNUT_LOAD_START_DELAY)
+    CHESTNUT = chestnut_present()
+    if CHESTNUT:
+      patch_fetch_fw()
+      from tinygrad.runtime.ops_amd import AMDDevice
+      AMDDevice.wait_timeout_ms = 3000
 
   gc.disable()
 
@@ -388,10 +394,6 @@ def main(demo=False):
   cloudlog.warning(f"connected main cam with buffer size: {vipc_client_main.buffer_len} ({cam_w} x {cam_h})")
   if use_extra_client:
     cloudlog.warning(f"connected extra cam with buffer size: {vipc_client_extra.buffer_len} ({vipc_client_extra.width} x {vipc_client_extra.height})")
-
-  if CHESTNUT:
-    cloudlog.warning(f"waiting {CHESTNUT_LOAD_START_DELAY:g}s before loading big model")
-    time.sleep(CHESTNUT_LOAD_START_DELAY)
 
   st = time.monotonic()
   cloudlog.warning("loading model")
